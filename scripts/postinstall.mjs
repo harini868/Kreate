@@ -24,7 +24,6 @@ const buildTargets = [
   "packages/diagnostics",
   "apps/daemon",
   "tools/dev",
-  "tools/pack",
   "tools/release",
   "tools/serve",
 ];

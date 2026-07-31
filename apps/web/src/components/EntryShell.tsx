@@ -1,3 +1,4 @@
+import { KonsoleWelcomeScreen } from './KonsoleWelcomeScreen';
 // EntryShell — the centered-hero entry layout.
 //
 // This component owns the entire JSX render and local UI state for
@@ -7,7 +8,8 @@
 // changes to `EntryView` (props, connector lifecycle, helpers, exports)
 // can be rebased without touching this file. `EntryView` becomes a
 // thin wrapper that passes data and callbacks through to this shell.
-
+import { KonsoleLoginForm } from './KonsoleLoginForm';
+import { clearKonsoleSession } from '../providers/konsole-session';
 import {
   useCallback,
   useEffect,
@@ -617,8 +619,8 @@ export function EntryShell({
   const analytics = useAnalytics();
   const discordOnlineLabel = discordPresence
     ? t('entry.discordOnlineLabel', {
-        count: formatDiscordPresenceCount(discordPresence.onlineCount),
-      })
+      count: formatDiscordPresenceCount(discordPresence.onlineCount),
+    })
     : null;
   const discordAriaLabel = discordOnlineLabel
     ? t('entry.discordAriaWithOnline', { online: discordOnlineLabel })
@@ -897,21 +899,7 @@ export function EntryShell({
     return ok;
   }
 
-  const avatarMenu = (
-    <EntrySettingsMenu
-      config={config}
-      onThemeChange={onThemeChange}
-      onOpenSettings={onOpenSettings}
-      onTrackTriggerClick={() => {
-        trackHomeToolbarClick(analytics.track, {
-          page_name: 'home',
-          area: 'toolbar',
-          element: 'settings',
-        });
-      }}
-    />
-  );
-
+  const avatarMenu = null;
 
   if (view === 'onboarding') {
     return (
@@ -990,8 +978,11 @@ export function EntryShell({
             });
             openNewProject();
           }}
-          open={railOpen}
+           open={railOpen}
           onClose={() => setRailOpen(false)}
+          projects={projects}
+          onOpenProject={onOpenProject}
+          onOpenSettings={() => onOpenSettings()}
         />
         <main className="entry-main entry-main--scroll" ref={entryMainScrollRef}>
           <div className="entry-main__topbar">
@@ -1005,92 +996,16 @@ export function EntryShell({
             >
               <Icon name="panel-left" size={20} />
             </button>
-            <div className="entry-main__topbar-chips entry-main__topbar-chips--icon-only">
-              <GithubStarBadge />
-              <a
-                className="entry-workspace-chip od-tooltip"
-                href={enterpriseUrl(uiLocale)}
-                target="_blank"
-                rel="noreferrer noopener"
-                onClick={() => {
-                  trackHomeToolbarClick(analytics.track, {
-                    page_name: 'home',
-                    area: 'toolbar',
-                    element: 'workspace_teams',
-                  });
-                }}
-                data-tooltip={t('entry.workspaceTeamsTitle')}
-                data-tooltip-placement="bottom"
-                aria-label={t('entry.workspaceTeamsAria')}
-                data-testid="entry-workspace-teams"
-              >
-                <Icon
-                  name="sparkles"
-                  size={14}
-                  className="entry-workspace-chip__icon"
-                />
-                <span className="entry-workspace-chip__label">
-                  {t('entry.workspaceTeamsLabel')}
-                </span>
-              </a>
-              <a
-                className="entry-discord-badge od-tooltip"
-                href={DISCORD_URL}
-                aria-label={discordAriaLabel}
-                data-tooltip={discordAriaLabel}
-                data-tooltip-placement="bottom"
-                data-testid="entry-discord-badge"
-              >
-                <Icon name="discord" size={14} className="entry-discord-badge__icon" />
-                <span className="entry-discord-badge__label">{t('entry.discordLabel')}</span>
-                {discordOnlineLabel ? (
-                  <>
-                    <span className="entry-discord-badge__sep" aria-hidden>
-                      ·
-                    </span>
-                    <span className="entry-discord-badge__online">
-                      {discordOnlineLabel}
-                    </span>
-                  </>
-                ) : null}
-              </a>
-              {view === 'home' ? null : executionSwitcher}
-              <button
-                type="button"
-                className="use-everywhere-chip od-tooltip"
-                onClick={() => {
-                  trackHomeToolbarClick(analytics.track, {
-                    page_name: 'home',
-                    area: 'toolbar',
-                    element: 'use_everywhere',
-                  });
-                  openIntegrationTab('use-everywhere');
-                }}
-                data-tooltip={t('entry.useEverywhereTitle')}
-                data-tooltip-placement="bottom"
-                aria-label={t('entry.useEverywhereAria')}
-                data-testid="entry-use-everywhere-button"
-              >
-                <span className="use-everywhere-chip__icon" aria-hidden>
-                  <Icon name="hammer" size={13} />
-                </span>
-                <span className="use-everywhere-chip__label">
-                  {t('entry.useEverywhereTitle')}
-                </span>
-              </button>
-            </div>
+            <div className="entry-main__topbar-chips entry-main__topbar-chips--icon-only" />
             <UpdaterPopup
               allowSilentUpdates={config.allowSilentUpdates}
               silentUpdatePreferenceReady={daemonAppConfigReady}
               onAllowSilentUpdatesChange={
                 onSilentUpdatePreferenceChange
-                  ?? ((allowSilentUpdates) => onConfigPersist({ ...config, allowSilentUpdates }))
+                ?? ((allowSilentUpdates) => onConfigPersist({ ...config, allowSilentUpdates }))
               }
             />
             <WhatsNewPopup active={view === 'home'} />
-            <MessageCenter
-              onOpenNotificationSettings={() => onOpenSettings('notifications')}
-            />
             {avatarMenu}
             {amrBalanceGateBlock ? (
               <AmrBalanceDialog
@@ -1116,9 +1031,8 @@ export function EntryShell({
             ) : null}
           </div>
           <div
-            className={`entry-main__inner${
-              view === 'home' ? '' : ' entry-main__inner--wide'
-            }`}
+            className={`entry-main__inner${view === 'home' ? '' : ' entry-main__inner--wide'
+              }`}
           >
             <div data-testid="entry-view-home" data-active={view === 'home' ? 'true' : 'false'} {...inactiveViewProps(view === 'home')}>
               <HomeView
@@ -1457,12 +1371,12 @@ function OnboardingView({
     isLikelyHttpUrl(config.baseUrl);
   const visibleProviderTestState =
     providerTestState.status !== 'idle' &&
-    providerTestState.inputKey === providerTestInputKey
+      providerTestState.inputKey === providerTestInputKey
       ? providerTestState
       : { status: 'idle' as const };
   const visibleProviderModelsState =
     providerModelsState.status !== 'idle' &&
-    providerModelsState.inputKey === providerModelsInputKey
+      providerModelsState.inputKey === providerModelsInputKey
       ? providerModelsState
       : { status: 'idle' as const };
   const selectedProvider = KNOWN_PROVIDERS.find(
@@ -1488,7 +1402,7 @@ function OnboardingView({
   ].join('\n');
   const visibleAgentTestState =
     agentTestState.status === 'running' ||
-    (agentTestState.status !== 'idle' && agentTestState.inputKey === agentTestInputKey)
+      (agentTestState.status !== 'idle' && agentTestState.inputKey === agentTestInputKey)
       ? agentTestState
       : { status: 'idle' as const };
   const canTestAgent = Boolean(selectedAgent) && daemonLive;
@@ -1722,9 +1636,9 @@ function OnboardingView({
     const liveProfile = profileRef.current;
     const hasAboutYou = Boolean(
       liveProfile.role
-        || liveProfile.orgSize
-        || liveProfile.useCase.length > 0
-        || liveProfile.source,
+      || liveProfile.orgSize
+      || liveProfile.useCase.length > 0
+      || liveProfile.source,
     );
     trackOnboardingCompleteResult(analytics.track, {
       page_name: 'onboarding',
@@ -1924,6 +1838,12 @@ function OnboardingView({
     void onConfigPersist(nextConfig);
   }
 
+  useEffect(() => {
+    if (step === 2 && config.apiProviderBaseUrl === 'https://api.konsole.one/v1') {
+      setStep(3);
+    }
+  }, [step, config.apiProviderBaseUrl]);
+
   function selectPreferredProviderModelWhenEmpty(
     models: readonly ProviderModelOption[],
     expectedInputKey: string,
@@ -2000,10 +1920,10 @@ function OnboardingView({
     const onboardingSessionId = onboardingSessionIdRef.current;
     cliScanTelemetryRef.current = onboardingSessionId
       ? {
-          token: scanToken,
-          startedAt: Date.now(),
-          onboardingSessionId,
-        }
+        token: scanToken,
+        startedAt: Date.now(),
+        onboardingSessionId,
+      }
       : null;
     return scanToken;
   }
@@ -2552,12 +2472,12 @@ function OnboardingView({
   const primaryActionLabel = isLastStep && newsletterSubmitting
     ? t('common.loading')
     : step === 0 && amrLoginPending
-    ? t('settings.amrSigningIn')
-    : step === 0 && amrSelectedAndSignedOut
-      ? t('settings.amrSignInToContinue')
-    : isLastStep
-      ? t('settings.onboardingFinish')
-      : t('settings.onboardingContinue');
+      ? t('settings.amrSigningIn')
+      : step === 0 && amrSelectedAndSignedOut
+        ? t('settings.amrSignInToContinue')
+        : isLastStep
+          ? t('settings.onboardingFinish')
+          : t('settings.onboardingContinue');
 
   // Connect step, default face: a minimal, centered Open Design Cloud sign-in
   // landing. No stepper, no runtime cards — just the cloud CTA, a secondary
@@ -2573,126 +2493,20 @@ function OnboardingView({
     const themeIcon: 'sun' | 'moon' = resolvedDark ? 'moon' : 'sun';
     const cloudBusy = amrLoginPending;
     const amrStatusResolving = !amrStatusResolved;
-    return (
-      <section
-        className="onboarding-view onboarding-view--cloud"
-        aria-label={t('settings.welcomeTitle')}
-      >
-        <div className="onboarding-cloud__topbar">
-          <LanguageMenu compact placement="down" align="end" />
-          <button
-            type="button"
-            className="onboarding-cloud__theme"
-            aria-label={resolvedDark ? t('settings.themeLight') : t('settings.themeDark')}
-            title={resolvedDark ? t('settings.themeLight') : t('settings.themeDark')}
-            onClick={() => onThemeChange(resolvedDark ? 'light' : 'dark')}
-          >
-            <Icon name={themeIcon} size={25} />
-          </button>
-        </div>
-        <div className="onboarding-cloud__center">
-          <span
-            className="onboarding-cloud__logo od-brand-glyph"
-            role="img"
-            aria-label="Open Design"
-          />
-          <h1 className="onboarding-cloud__title">{t('settings.onboardingCloudTitle')}</h1>
-          <p className="onboarding-cloud__body">{t('settings.onboardingCloudBody')}</p>
-          <button
-            type="button"
-            className="onboarding-cloud__primary"
-            onClick={() => {
-              if (amrStatusResolving) return;
-              if (amrSignedIn) {
-                recordAmrEntry(analytics.track, 'onboarding_amr_card', new Date(), {
-                  metricsConsent: config.telemetry?.metrics === true,
-                });
-                setRuntime('amr');
-                onModeChange('daemon');
-                onAgentChange('amr');
-                recordAmrEntry(
-                  analytics.track,
-                  'onboarding_amr_sign_in_continue',
-                  new Date(),
-                  {
-                    metricsConsent: config.telemetry?.metrics === true,
-                    reuseExistingFrom: ['onboarding_amr_card'],
-                  },
-                );
-                setStep((current) => current + 1);
-                return;
-              }
-              void handleCloudSignIn();
-            }}
-            disabled={cloudBusy || amrLoginCancelPending || amrStatusResolving}
-            aria-busy={cloudBusy || amrStatusResolving ? true : undefined}
-          >
-            <Icon name="orbit" size={17} />
-            <span>
-              {cloudBusy
-                ? t('settings.amrSigningIn')
-                : amrStatusResolving
-                  ? t('common.loading')
-                  : amrSignedIn
-                    ? t('settings.onboardingCloudContinue')
-                    : t('settings.onboardingCloudSignIn')}
-            </span>
-          </button>
-          {amrLoginError ? (
-            <span className="onboarding-cloud__error" role="alert">
-              {amrLoginError}
-            </span>
-          ) : null}
-          {cloudBusy ? (
-            <button
-              type="button"
-              className="onboarding-cloud__cancel"
-              onClick={handleCancelAmrLogin}
-              disabled={amrLoginCancelPending}
-            >
-              {t('settings.amrCancelSignIn')}
-            </button>
-          ) : (
-            <div className="onboarding-cloud__alts">
-              <button
-                type="button"
-                className="onboarding-cloud__secondary"
-                onClick={() => {
-                  emitOnboardingClick('local_coding_agent', 'select_runtime', {
-                    runtime_type: 'local_cli',
-                  });
-                  setRuntime('local');
-                  onModeChange('daemon');
-                  void scanCliAgents({ preferExisting: true });
-                  setConnectExpanded('local');
-                }}
-              >
-                {t('settings.onboardingLocalTitle')}
-              </button>
-              <span className="onboarding-cloud__alts-or">
-                {t('settings.onboardingCloudOr')}
-              </span>
-              <button
-                type="button"
-                className="onboarding-cloud__secondary"
-                onClick={() => {
-                  emitOnboardingClick('byok', 'select_runtime', { runtime_type: 'byok' });
-                  setRuntime('byok');
-                  onModeChange('api');
-                  setConnectExpanded('byok');
-                }}
-              >
-                {t('settings.onboardingByokTitle')}
-              </button>
-            </div>
-          )}
-        </div>
-        <footer className="onboarding-cloud__footer">
-          © {new Date().getFullYear()} Open Design · {t('settings.onboardingCloudRights')}
-        </footer>
-      </section>
-    );
+    return <KonsoleWelcomeScreen onLoggedIn={(session) => {
+      onApiProtocolChange('openai');
+      const konsoleProvider = KNOWN_PROVIDERS.find((p) => p.label === 'Konsole');
+      onModeChange('api');
+      updateApiConfig({
+        apiKey: session.token,
+        baseUrl: konsoleProvider?.baseUrl ?? 'https://api.konsole.one/v1',
+        model: defaultKnownProviderModel(konsoleProvider),
+        apiProviderBaseUrl: konsoleProvider?.baseUrl ?? null,
+      });
+      void handleFinishToHome();
+    }} />;
   }
+  
 
   return (
     <section className="onboarding-view" aria-label={t('settings.welcomeTitle')}>
@@ -3064,9 +2878,8 @@ function OnboardingView({
               ) : null}
               <button
                 type="button"
-                className={`onboarding-view__primary${
-                  connectGateTooltip ? ' od-tooltip' : ''
-                }`}
+                className={`onboarding-view__primary${connectGateTooltip ? ' od-tooltip' : ''
+                  }`}
                 onClick={handlePrimaryAction}
                 disabled={amrLoginPending || amrLoginCancelPending || newsletterSubmitting}
                 aria-disabled={connectStepBlocked || undefined}
@@ -3161,9 +2974,8 @@ function OnboardingCliSetupPanel({
             <button
               key={agent.id}
               type="button"
-              className={`onboarding-view__agent-chip${
-                selectedAgentId === agent.id ? ' is-selected' : ''
-              }`}
+              className={`onboarding-view__agent-chip${selectedAgentId === agent.id ? ' is-selected' : ''
+                }`}
               style={{ animationDelay: `${index * 45}ms` }}
               onClick={() => onSelectAgent(agent.id)}
               aria-pressed={selectedAgentId === agent.id}
@@ -3351,15 +3163,15 @@ function OnboardingByokSetupPanel({
   onModelChange: (model: string) => void;
   onBaseUrlChange: (baseUrl: string) => void;
   testState:
-    | { status: 'idle' }
-    | { status: 'running'; inputKey: string }
-    | { status: 'done'; inputKey: string; result: ConnectionTestResponse };
+  | { status: 'idle' }
+  | { status: 'running'; inputKey: string }
+  | { status: 'done'; inputKey: string; result: ConnectionTestResponse };
   canTest: boolean;
   onTest: () => void;
   modelsState:
-    | { status: 'idle' }
-    | { status: 'running'; inputKey: string }
-    | { status: 'done'; inputKey: string; result: ProviderModelsResponse };
+  | { status: 'idle' }
+  | { status: 'running'; inputKey: string }
+  | { status: 'done'; inputKey: string; result: ProviderModelsResponse };
   canFetchModels: boolean;
   onFetchModels: () => void;
 }) {
@@ -3421,6 +3233,32 @@ function OnboardingByokSetupPanel({
         searchable
         searchPlaceholder={t('settings.quickFillProvider')}
       />
+      {selectedProvider?.label === 'Konsole' ? (
+        <div className="onboarding-view__inline-field">
+          <span>Konsole Account</span>
+          {apiKey.trim() ? (
+            <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+              <span>Signed in to Konsole.</span>
+              <button
+                type="button"
+                onClick={() => {
+                  clearKonsoleSession();
+                  onApiKeyChange('');
+                }}
+              >
+                Sign out
+              </button>
+            </div>
+          ) : (
+            <KonsoleLoginForm
+              onLoggedIn={(session) => {
+                onApiKeyChange(session.token);
+              }}
+            />
+          )}
+        </div>
+      ) : null}
+
       <label className="onboarding-view__inline-field">
         <span>{t('settings.apiKey')}</span>
         <span className="onboarding-view__field-row">
@@ -3668,19 +3506,19 @@ function OnboardingPanelHeader({ title, body }: { title: string; body: string })
 
 type OnboardingChipFieldProps = (
   | {
-      label: string;
-      options: Array<{ value: string; label: string }>;
-      value: string;
-      onChange: (value: string) => void;
-      multiple?: false;
-    }
+    label: string;
+    options: Array<{ value: string; label: string }>;
+    value: string;
+    onChange: (value: string) => void;
+    multiple?: false;
+  }
   | {
-      label: string;
-      options: Array<{ value: string; label: string }>;
-      value: string[];
-      onChange: (value: string[]) => void;
-      multiple: true;
-    }
+    label: string;
+    options: Array<{ value: string; label: string }>;
+    value: string[];
+    onChange: (value: string[]) => void;
+    multiple: true;
+  }
 ) & {
   // Optional element rendered inline at the end of the chip row (e.g. a
   // free-text input revealed by an "Other" pick), so it reads as attached
@@ -3752,15 +3590,15 @@ type OnboardingDropdownBaseProps = {
 
 type OnboardingDropdownProps =
   | (OnboardingDropdownBaseProps & {
-      value: string;
-      onChange: (value: string) => void;
-      multiple?: false;
-    })
+    value: string;
+    onChange: (value: string) => void;
+    multiple?: false;
+  })
   | (OnboardingDropdownBaseProps & {
-      value: string[];
-      onChange: (value: string[]) => void;
-      multiple: true;
-    });
+    value: string[];
+    onChange: (value: string[]) => void;
+    multiple: true;
+  });
 
 export function OnboardingDropdown(props: OnboardingDropdownProps) {
   const t = useT();
@@ -3798,8 +3636,8 @@ export function OnboardingDropdown(props: OnboardingDropdownProps) {
   const visibleOptions =
     searchable && normalizedQuery
       ? options.filter((option) =>
-          `${option.label} ${option.value}`.toLowerCase().includes(normalizedQuery),
-        )
+        `${option.label} ${option.value}`.toLowerCase().includes(normalizedQuery),
+      )
       : options;
   const emptyMessage = searchable ? t('homeHero.footer.noMatches') : t('settings.fetchModelsEmpty');
 
@@ -3903,9 +3741,8 @@ export function OnboardingDropdown(props: OnboardingDropdownProps) {
       </span>
       <button
         type="button"
-        className={`onboarding-view__select-trigger${open ? ' is-open' : ''}${
-          hasValue ? ' has-value' : ''
-        }`}
+        className={`onboarding-view__select-trigger${open ? ' is-open' : ''}${hasValue ? ' has-value' : ''
+          }`}
         aria-haspopup="listbox"
         aria-expanded={open}
         aria-label={triggerLabel}
@@ -4128,9 +3965,8 @@ function OnboardingChoiceCard({
           {benefits.map((item, index) => (
             <span
               key={item}
-              className={`onboarding-view__benefit${
-                index >= 2 ? ' onboarding-view__benefit--hero' : ''
-              }`}
+              className={`onboarding-view__benefit${index >= 2 ? ' onboarding-view__benefit--hero' : ''
+                }`}
             >
               {item}
             </span>
@@ -4190,11 +4026,9 @@ function OnboardingChoiceCard({
     <div
       role="button"
       tabIndex={0}
-      className={`onboarding-view__card${selected ? ' is-selected' : ''}${
-        featured ? ' onboarding-view__card--featured' : ''
-      }${variant ? ` onboarding-view__card--${variant}` : ''}${
-        benefitPlacement === 'aside' ? ' onboarding-view__card--benefit-aside' : ''
-      }`}
+      className={`onboarding-view__card${selected ? ' is-selected' : ''}${featured ? ' onboarding-view__card--featured' : ''
+        }${variant ? ` onboarding-view__card--${variant}` : ''}${benefitPlacement === 'aside' ? ' onboarding-view__card--benefit-aside' : ''
+        }`}
       onClick={onClick}
       onKeyDown={handleKeyDown}
       aria-pressed={selected}

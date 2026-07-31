@@ -208,6 +208,12 @@ export const KNOWN_PROVIDERS: KnownProvider[] = [
     ],
   },
   {
+  label: 'Konsole',
+  protocol: 'openai',
+  baseUrl: 'https://api.konsole.one/v1',
+  preferredModels: ['auto', 'claude-sonnet-5', 'gpt-5.6-sol', 'glm-5.2'],
+},
+  {
     label: 'Azure OpenAI',
     protocol: 'azure',
     baseUrl: '',

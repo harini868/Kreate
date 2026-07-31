@@ -48,12 +48,11 @@ export function applyAppearanceToDocument({
   theme?: AppTheme;
   accentColor?: string;
 }): void {
-  const root = document.documentElement;
-  if (theme === 'light' || theme === 'dark') {
-    root.setAttribute('data-theme', theme);
-  } else {
-    root.removeAttribute('data-theme');
-  }
+ const root = document.documentElement;
+  // Forced dark-only theme (Konsole-native). Always apply dark regardless
+  // of the caller's requested theme or system preference.
+  void theme;
+  root.setAttribute('data-theme', 'dark');
 
   const normalized = resolveAccentColor(accentColor);
   const vars = accentVars(normalized);

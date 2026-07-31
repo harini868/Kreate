@@ -1,3 +1,4 @@
+import { getValidKonsoleSession } from '../providers/konsole-session';
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type { CSSProperties, Dispatch, SetStateAction } from 'react';
 import { Button, VisuallyHidden } from '@open-design/components';
@@ -11,6 +12,7 @@ import {
 } from '@open-design/contracts/analytics';
 import { useAnalytics } from '../analytics/provider';
 import { byokErrorCode } from '../analytics/byok-error-code';
+import { clearKonsoleSession } from '../providers/konsole-session';
 import {
   amrHandoffDeviceId,
   attributedAmrUrl,
@@ -1379,6 +1381,7 @@ export function sanitizeSettingsSavePayload(
   agents: ReadonlyArray<{ id: string; available: boolean }>,
   isBaseUrlValid: boolean,
 ): AppConfig {
+  
   if (activeSection === 'execution') return cfg;
   // Reuse the existing execution-section validity gate so the two helpers
   // share one source of truth for "execution config is complete enough."
@@ -2892,8 +2895,19 @@ export function SettingsDialog({
 
   const apiProtocol = cfg.apiProtocol ?? 'anthropic';
   const defaultApiKeyConsoleLink = API_KEY_CONSOLE_LINKS[apiProtocol];
+  const konsoleKnownProvider = KNOWN_PROVIDERS.find((p) => p.label === 'Konsole');
   const byokProviderPresets: ReadonlyArray<ByokProviderPreset> = [
-    ...BYOK_PROVIDER_PRESETS,
+    ...(konsoleKnownProvider
+      ? [
+          {
+            id: 'konsole',
+            title: 'Konsole',
+            protocol: konsoleKnownProvider.protocol,
+            baseUrl: konsoleKnownProvider.baseUrl,
+            preferredModels: konsoleKnownProvider.preferredModels,
+          },
+        ]
+      : []),
     {
       id: 'custom',
       title: t('settings.customProvider'),
@@ -2918,18 +2932,6 @@ export function SettingsDialog({
   );
   const byokProviderOptions: ReadonlyArray<ByokProviderPreset> = [
     ...byokProviderPresets.filter((provider) => !provider.custom),
-    ...API_PROTOCOL_TABS.filter((tab) => !byokPresetProtocols.has(tab.id)).map((tab) => {
-      const fallback = defaultApiProtocolConfig(tab.id);
-      return {
-        id: `protocol-${tab.id}`,
-        title: tab.title,
-        protocol: tab.id,
-        baseUrl: fallback.baseUrl || DEFAULT_BASE_URL_BY_PROTOCOL[tab.id],
-        preferredModels: [
-          fallback.model || SUGGESTED_MODELS_BY_PROTOCOL[tab.id][0] || '',
-        ].filter(Boolean),
-      };
-    }),
     customByokProvider,
   ];
   const selectedByokProvider =
@@ -3282,7 +3284,8 @@ export function SettingsDialog({
     protocolProviders.length > 0 && !isFixedOriginGateway(apiProtocol);
   // Fixed-origin gateways resolve their Base URL automatically; nothing for the
   // user to edit, so hide the field entirely.
-  const showBaseUrlField = !isFixedOriginGateway(apiProtocol);
+  const showBaseUrlField = !isFixedOriginGateway(apiProtocol) && selectedProvider?.label !== 'Konsole';
+  const showApiKeyField = selectedProvider?.label !== 'Konsole';
   const byokRequiresApiKey = byokProviderRequiresApiKey(
     apiProtocol,
     selectedProvider,
@@ -4167,6 +4170,7 @@ export function SettingsDialog({
             aria-label="Settings sections"
             aria-hidden={settingsSidebarCollapsed ? true : undefined}
           >
+            <div className="settings-nav-group-label">AI & Execution</div>
             <button
               type="button"
               className={`settings-nav-item${activeSection === 'execution' ? ' active' : ''}`}
@@ -4200,6 +4204,7 @@ export function SettingsDialog({
                 <small>{t('settings.memoryHint')}</small>
               </span>
             </button>
+            <div className="settings-nav-group-label">Integrations</div>
             <button
               type="button"
               className={`settings-nav-item${activeSection === 'media' ? ' active' : ''}`}
@@ -4244,6 +4249,7 @@ export function SettingsDialog({
                 <small>{t('settings.mcpServerHint')}</small>
               </span>
             </button>
+            <div className="settings-nav-group-label">Preferences</div>
             <button
               type="button"
               className={`settings-nav-item${activeSection === 'language' ? ' active' : ''}`}
@@ -4299,6 +4305,7 @@ export function SettingsDialog({
                 <small>{t('pet.navHint')}</small>
               </span>
             </button>
+            <div className="settings-nav-group-label">Workspace</div>
             <button
               type="button"
               className={`settings-nav-item${activeSection === 'designSystems' ? ' active' : ''}`}
@@ -4321,6 +4328,7 @@ export function SettingsDialog({
                 <small>{t('settings.projectLocationsHint')}</small>
               </span>
             </button>
+            <div className="settings-nav-group-label">Account</div>
             <button
               type="button"
               className={`settings-nav-item${activeSection === 'privacy' ? ' active' : ''}`}
@@ -4348,7 +4356,7 @@ export function SettingsDialog({
           {activeSection === 'execution' ? (
             <>
               <div
-                className="seg-control"
+                className="seg-control seg-control--execution-mode"
                 role="tablist"
                 aria-label={t('settings.modeAria')}
                 style={{ ['--seg-cols' as string]: 2 } as CSSProperties}
@@ -4390,7 +4398,7 @@ export function SettingsDialog({
                   <span className="seg-meta">{t('settings.modeApi')}</span>
                 </button>
               </div>
-              {cfg.mode === 'api' ? (
+               {cfg.mode === 'api' ? (
                 <div
                   className="protocol-chips protocol-chips--providers"
                   role="tablist"
@@ -4483,18 +4491,18 @@ export function SettingsDialog({
                           <span
                             className={
                               'settings-rescan-status settings-rescan-status-inline ' +
-                              agentRescanNotice.kind
+                              agentRescanNotice?.kind
                             }
                             role={
-                              agentRescanNotice.kind === 'error'
+                              agentRescanNotice?.kind === 'error'
                                 ? 'alert'
                                 : 'status'
                             }
                           >
-                            {agentRescanNotice.kind === 'success'
+                            {agentRescanNotice?.kind === 'success'
                               ? t('settings.rescanSuccess', {
-                                  count: agentRescanNotice.count,
-                                })
+    count: agentRescanNotice.count,
+  })
                               : t('settings.rescanFailed')}
                           </span>
                         ) : null}
@@ -5308,6 +5316,33 @@ export function SettingsDialog({
                   }}
                 />
               ) : null}
+               {selectedProvider?.label === 'Konsole' ? (
+                <div className="field">
+                  <span className="field-label">Konsole Account</span>
+                  {(() => {
+                    const konsoleSession = getValidKonsoleSession();
+                    if (!konsoleSession) {
+                      return <span>Not signed in to Konsole.</span>;
+                    }
+                    return (
+                      <div className="konsole-signed-in-row">
+                        <span>Signed in as {konsoleSession.email} ({konsoleSession.organization_name}).</span>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            clearKonsoleSession();
+                            committedClearedByokProviderKeyRef.current = null;
+                            updateApiConfig({ apiKey: '' });
+                          }}
+                        >
+                          Sign out
+                        </button>
+                      </div>
+                    );
+                  })()}
+                </div>
+              ) : null}
+              {showApiKeyField ? (
               <ByokKeyField
                 apiKey={cfg.apiKey}
                 apiKeyConsoleLink={apiKeyConsoleLink}
@@ -5353,6 +5388,7 @@ export function SettingsDialog({
                 }}
                 onToggleShowApiKey={() => setShowApiKey((v) => !v)}
               />
+               ) : null}
               {showBaseUrlField ? (
                 <ByokProviderBaseUrl
                   apiProtocol={apiProtocol}
@@ -5788,6 +5824,8 @@ export function SettingsDialog({
 
           {activeSection === 'about' ? (
             <section className="settings-section">
+              <h3 style={{ fontSize: 15, fontWeight: 700, color: 'var(--text-strong)', margin: '0 0 4px' }}>Kreate</h3>
+              <p style={{ fontSize: 13, color: 'var(--text-muted)', margin: '0 0 16px' }}>The design app you're using.</p>
               {appVersionInfo ? (
                 <dl className="settings-about-list">
                   <div className="settings-about-version-row">
@@ -5980,6 +6018,42 @@ export function SettingsDialog({
                   {t('settings.resetOnboardingButton')}
                 </Button>
               </div>
+              <h3 style={{ fontSize: 15, fontWeight: 700, color: 'var(--text-strong)', margin: '32px 0 4px' }}>Konsole</h3>
+              <p style={{ fontSize: 13, color: 'var(--text-muted)', margin: '0 0 16px' }}>The secure gateway routing your model requests.</p>
+              {(() => {
+                const konsoleSession = getValidKonsoleSession();
+                if (!konsoleSession) {
+                  return (
+                    <p style={{ fontSize: 13, color: 'var(--text-muted)' }}>
+                      Not currently signed in to Konsole.
+                    </p>
+                  );
+                }
+                return (
+                  <dl className="settings-about-list">
+                    <div className="settings-about-version-row">
+                      <dt>Organization</dt>
+                      <dd>{konsoleSession.organization_name}</dd>
+                    </div>
+                    <div className="settings-about-version-row">
+                      <dt>Plan</dt>
+                      <dd>{konsoleSession.subscription_plan_slug}</dd>
+                    </div>
+                    <div className="settings-about-version-row">
+                      <dt>Signed in as</dt>
+                      <dd>{konsoleSession.email}</dd>
+                    </div>
+                    <div className="settings-about-version-row">
+                      <dt>PII masking</dt>
+                      <dd>{konsoleSession.config.pii_masking_enabled ? 'Enabled' : 'Disabled'}</dd>
+                    </div>
+                    <div className="settings-about-version-row">
+                      <dt>Attack-vector filtering</dt>
+                      <dd>{konsoleSession.config.attack_vector_enabled ? 'Enabled' : 'Disabled'}</dd>
+                    </div>
+                  </dl>
+                );
+              })()}
             </section>
           ) : null}
           {aboutToast ? (

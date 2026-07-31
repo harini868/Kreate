@@ -1,3 +1,4 @@
+import type { Project } from '../types';
 // Lovart-style left navigation rail for the entry view.
 //
 // Renders a narrow icon-only column. The first slot is the brand logo,
@@ -8,7 +9,7 @@
 // Language switching and other account-scoped controls live behind the
 // floating settings cog in the top-right corner of the main content.
 
-import { useEffect, useRef, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { EntryHelpMenu } from './EntryHelpMenu';
 import { Icon } from './Icon';
 import { useT } from '../i18n';
@@ -34,19 +35,25 @@ interface Props {
   open: boolean;
   /** Collapse the rail — called after a destination is chosen or the user dismisses it. */
   onClose: () => void;
+  projects?: Project[];
+  onOpenProject?: (id: string) => void;
+  onOpenSettings?: () => void;
+  onDeleteProject?: (id: string) => Promise<boolean | void> | boolean | void;
+  onRenameProject?: (id: string, name: string) => void;
 }
 
 interface NavButtonProps {
   active?: boolean;
   ariaLabel: string;
   tooltip: string;
+  label: string;
   onClick: () => void;
   disabled?: boolean;
   testId?: string;
   children: ReactNode;
 }
 
-function NavButton({ active, ariaLabel, tooltip, onClick, disabled, testId, children }: NavButtonProps) {
+function NavButton({ active, ariaLabel, tooltip, label, onClick, disabled, testId, children }: NavButtonProps) {
   return (
     <button
       type="button"
@@ -59,6 +66,7 @@ function NavButton({ active, ariaLabel, tooltip, onClick, disabled, testId, chil
       {...(testId ? { 'data-testid': testId } : {})}
     >
       {children}
+      <span className="entry-nav-rail__btn-label">{label}</span>
     </button>
   );
 }
@@ -70,17 +78,53 @@ export function EntryNavRail({
   newProjectDisabled = false,
   open,
   onClose,
+  projects,
+  onOpenProject,
+  onOpenSettings,
+  onDeleteProject,
+  onRenameProject,
 }: Props) {
   const t = useT();
+  const PINNED_KEY = 'open-design:pinned-projects';
+  const [pinnedIds, setPinnedIds] = useState<string[]>(() => {
+    try {
+      const raw = localStorage.getItem(PINNED_KEY);
+      return raw ? JSON.parse(raw) : [];
+    } catch {
+      return [];
+    }
+  });
+  const [openMenuId, setOpenMenuId] = useState<string | null>(null);
+  const togglePin = (id: string) => {
+    setPinnedIds((current) => {
+      const next = current.includes(id)
+        ? current.filter((existing) => existing !== id)
+        : [...current, id];
+      try {
+        localStorage.setItem(PINNED_KEY, JSON.stringify(next));
+      } catch {
+        // ignore
+      }
+      return next;
+    });
+  };
+  const pinnedProjects = (projects ?? []).filter((p) => pinnedIds.includes(p.id));
+  const recentProjects = (projects ?? [])
+    .filter((p) => !pinnedIds.includes(p.id))
+    .sort((a, b) => b.updatedAt - a.updatedAt);
+  
   const brandLabel = t('app.brand');
   const homeLabel = t('entry.navHome');
   const isHome = view === 'home';
+
+  
 
   // Once opened the rail stays docked (Manus-style); navigating between
   // destinations no longer collapses it.
   const selectView = (next: EntryView) => {
     onViewChange(next);
   };
+  
 
   // While collapsed the rail is visually hidden but its logo + nav buttons
   // stay mounted. Mark the whole rail `inert` so those controls leave the
@@ -114,11 +158,14 @@ export function EntryNavRail({
             onClick={() => selectView('home')}
             aria-label={brandLabel}
             data-testid="entry-nav-logo"
+            style={{
+              backgroundImage: "url('/logo.png')",
+              backgroundSize: '22px 22px',
+              backgroundRepeat: 'no-repeat',
+              backgroundPosition: 'center',
+            }}
           >
-            <span
-              className="entry-nav-rail__logo-img od-brand-glyph"
-              aria-hidden="true"
-            />
+
           </button>
           <button
             type="button"
@@ -135,6 +182,7 @@ export function EntryNavRail({
         <NavButton
           ariaLabel={t('entry.navNewProject')}
           tooltip={t('entry.navNewProject')}
+          label="New"
           onClick={onNewProject}
           disabled={newProjectDisabled}
           testId="entry-nav-new-project"
@@ -145,6 +193,7 @@ export function EntryNavRail({
           active={isHome}
           ariaLabel={homeLabel}
           tooltip={homeLabel}
+          label="Home"
           onClick={() => selectView('home')}
           testId="entry-nav-home"
         >
@@ -154,6 +203,7 @@ export function EntryNavRail({
           active={view === 'projects'}
           ariaLabel={t('entry.navProjects')}
           tooltip={t('entry.navProjects')}
+          label="Projects"
           onClick={() => selectView('projects')}
           testId="entry-nav-projects"
         >
@@ -163,6 +213,7 @@ export function EntryNavRail({
           active={view === 'design-systems'}
           ariaLabel={t('entry.navDesignSystems')}
           tooltip={t('entry.navDesignSystems')}
+          label="Design"
           onClick={() => selectView('design-systems')}
           testId="entry-nav-design-systems"
         >
@@ -173,6 +224,7 @@ export function EntryNavRail({
             active={view === 'library'}
             ariaLabel="Library"
             tooltip="Library"
+            label="Library"
             onClick={() => selectView('library')}
             testId="entry-nav-library"
           >
@@ -183,6 +235,7 @@ export function EntryNavRail({
           active={view === 'tasks'}
           ariaLabel={t('entry.navTasks')}
           tooltip={t('entry.navTasks')}
+          label="Tasks"
           onClick={() => selectView('tasks')}
           testId="entry-nav-tasks"
         >
@@ -192,6 +245,7 @@ export function EntryNavRail({
           active={view === 'plugins'}
           ariaLabel={t('entry.navPlugins')}
           tooltip={t('entry.navPlugins')}
+          label="Plugins"
           onClick={() => selectView('plugins')}
           testId="entry-nav-plugins"
         >
@@ -201,15 +255,147 @@ export function EntryNavRail({
           active={view === 'integrations'}
           ariaLabel={t('entry.navIntegrations')}
           tooltip={t('entry.navIntegrations')}
+          label="Connect"
           onClick={() => selectView('integrations')}
           testId="entry-nav-integrations"
         >
           <Icon name="link" size={18} />
         </NavButton>
+         {pinnedProjects.length > 0 ? (
+          <div className="entry-nav-rail__recent">
+            <div className="entry-nav-rail__recent-heading">Pinned</div>
+            {pinnedProjects.map((project) => (
+               <div key={project.id} className="entry-nav-rail__recent-row">
+                <button
+                  type="button"
+                  className="entry-nav-rail__recent-item"
+                  onClick={() => onOpenProject?.(project.id)}
+                  title={project.name}
+                >
+                  {project.name}
+                </button>
+                <div className="entry-nav-rail__menu-anchor">
+                  <button
+                    type="button"
+                    className="entry-nav-rail__pin-btn"
+                    onClick={() => setOpenMenuId((current) => current === project.id ? null : project.id)}
+                    aria-label="More options"
+                    title="More options"
+                  >
+                    ⋯
+                  </button>
+                  {openMenuId === project.id ? (
+                    <div className="entry-nav-rail__menu">
+                      <button type="button" onClick={() => { togglePin(project.id); setOpenMenuId(null); }}>
+                        {pinnedIds.includes(project.id) ? 'Unpin' : 'Pin'}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setOpenMenuId(null);
+                          const nextName = window.prompt('Rename project', project.name);
+                          if (nextName && nextName.trim() && nextName.trim() !== project.name) {
+                            onRenameProject?.(project.id, nextName.trim());
+                          }
+                        }}
+                      >
+                        Rename
+                      </button>
+                      <button
+                        type="button"
+                        className="danger"
+                        onClick={() => {
+                          setOpenMenuId(null);
+                          if (window.confirm(`Delete "${project.name}"? This cannot be undone.`)) {
+                            void onDeleteProject?.(project.id);
+                          }
+                        }}
+                      >
+                        Delete
+                      </button>
+                    </div>
+                  ) : null}
+                </div>
+              </div>
+            ))}
+          </div>
+        ) : null}
+        {recentProjects.length > 0 ? (
+          <div className="entry-nav-rail__recent">
+            <div className="entry-nav-rail__recent-heading">Recent</div>
+            {recentProjects.map((project) => (
+              <div key={project.id} className="entry-nav-rail__recent-row">
+                <button
+                  type="button"
+                  className="entry-nav-rail__recent-item"
+                  onClick={() => onOpenProject?.(project.id)}
+                  title={project.name}
+                >
+                  {project.name}
+                </button>
+                <div className="entry-nav-rail__menu-anchor">
+                  <button
+                    type="button"
+                    className="entry-nav-rail__pin-btn"
+                    onClick={() => setOpenMenuId((current) => current === project.id ? null : project.id)}
+                    aria-label="More options"
+                    title="More options"
+                  >
+                    ⋯
+                  </button>
+                  {openMenuId === project.id ? (
+                    <div className="entry-nav-rail__menu">
+                      <button type="button" onClick={() => { togglePin(project.id); setOpenMenuId(null); }}>
+                        {pinnedIds.includes(project.id) ? 'Unpin' : 'Pin'}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setOpenMenuId(null);
+                          const nextName = window.prompt('Rename project', project.name);
+                          if (nextName && nextName.trim() && nextName.trim() !== project.name) {
+                            onRenameProject?.(project.id, nextName.trim());
+                          }
+                        }}
+                      >
+                        Rename
+                      </button>
+                      <button
+                        type="button"
+                        className="danger"
+                        onClick={() => {
+                          setOpenMenuId(null);
+                          if (window.confirm(`Delete "${project.name}"? This cannot be undone.`)) {
+                            void onDeleteProject?.(project.id);
+                          }
+                        }}
+                      >
+                        Delete
+                      </button>
+                    </div>
+                  ) : null}
+                </div>
+              </div>
+            ))}
+          </div>
+        ) : null}
+
       </div>
       <div className="entry-nav-rail__footer">
         <div className="entry-nav-rail__divider" role="separator" />
         <EntryHelpMenu />
+        {onOpenSettings ? (
+          <button
+            type="button"
+            className="entry-nav-rail__btn"
+            onClick={() => onOpenSettings()}
+            aria-label="Settings"
+            data-tooltip="Settings"
+          >
+            <Icon name="settings" size={16} />
+            <span className="entry-nav-rail__btn-label">Settings</span>
+          </button>
+        ) : null}
       </div>
     </nav>
   );

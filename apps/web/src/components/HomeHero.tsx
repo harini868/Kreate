@@ -1209,26 +1209,34 @@ export const HomeHero = forwardRef<HomeHeroHandle, Props>(function HomeHero(
     contextOnlyMcpServers.length > 0 ||
     contextOnlyConnectors.length > 0 ||
     contextWorkspaceItems.length > 0;
-  const blankProjectEntry = onStartBlankProject ? (
-    <button
-      type="button"
-      className="home-hero__blank-project"
-      data-testid="home-hero-blank-project"
-      onClick={onStartBlankProject}
-    >
-      {t('homeHero.startBlankProject')}
-      <Icon name="chevron-right" size={13} aria-hidden />
-    </button>
-  ) : null;
+  const blankProjectEntry = null;
 
   let optionRenderIndex = 0;
 
   return (
     <section ref={homeHeroRef} className="home-hero" data-testid="home-hero">
-      <div className="home-hero__brand" aria-hidden>
-        <span className="home-hero__brand-mark od-brand-glyph" />
-        <span className="home-hero__brand-name">Open Design</span>
-      </div>
+     <div className="home-hero__brand" aria-hidden style={{ display: 'flex', justifyContent: 'center', width: '100%' }}>
+  <div
+    style={{
+      display: 'flex',
+      alignItems: 'center',
+      justifyContent: 'center',
+      gap: 10,
+      marginBottom: 24,
+    }}
+  >
+    <img src="/konsole-icon.png" alt="" style={{ width: 56, height: 56 }} />
+    <span
+      style={{
+        fontSize: 44,
+        fontWeight: 800,
+        color: 'var(--text-strong)',
+      }}
+    >
+      Kreate
+    </span>
+  </div>
+</div>
       <h1 className="home-hero__title">{t('homeHero.title')}</h1>
       <p className="home-hero__subtitle">
         {t('homeHero.subtitlePrefix')}
@@ -2043,7 +2051,7 @@ export const HomeHero = forwardRef<HomeHeroHandle, Props>(function HomeHero(
 
       {recommendationSlot}
 
-      {activeCreateChip ? null : (
+      {true ? null : (
         <div className="home-hero__template-section" data-testid="home-hero-template-section">
           <div className="home-hero__template-heading">
             {t('homeHero.startWithTemplate')}

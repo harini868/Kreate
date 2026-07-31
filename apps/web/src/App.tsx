@@ -1,3 +1,7 @@
+import { getValidKonsoleSession } from './providers/konsole-session';
+import { KonsoleLoginForm } from './components/KonsoleLoginForm';
+import { konsoleFetchModels, konsoleSendQuery } from './providers/konsole';
+
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { flushSync } from 'react-dom';
 import { AnimatePresence, motion, MotionConfig } from 'motion/react';
@@ -162,6 +166,7 @@ const AMR_AGENT_ID = 'amr';
 const AMR_PROFILE_ENV_KEY = 'OPEN_DESIGN_AMR_PROFILE';
 const AGENT_FOCUS_REFRESH_THROTTLE_MS = 10_000;
 
+
 export function shouldSyncMediaProvidersOnSave(
   mediaProviders: AppConfig['mediaProviders'],
   options?: { force?: boolean },
@@ -264,17 +269,17 @@ export function buildPersistedConfig(next: AppConfig, current: AppConfig): AppCo
     onboardingCompleted: current.onboardingCompleted ? true : next.onboardingCompleted,
     ...(stalePrivacySnapshot
       ? {
-          installationId: current.installationId,
-          privacyDecisionAt: current.privacyDecisionAt,
-          telemetry: current.telemetry,
-        }
+        installationId: current.installationId,
+        privacyDecisionAt: current.privacyDecisionAt,
+        telemetry: current.telemetry,
+      }
       : {}),
     composio: next.composio
       ? {
-          apiKey: '',
-          apiKeyConfigured: Boolean(next.composio.apiKeyConfigured),
-          apiKeyTail: next.composio.apiKeyTail ?? '',
-        }
+        apiKey: '',
+        apiKeyConfigured: Boolean(next.composio.apiKeyConfigured),
+        apiKeyTail: next.composio.apiKeyTail ?? '',
+      }
       : next.composio,
   };
 }
@@ -392,7 +397,11 @@ export function App() {
   // motion: reduce)` block covers the CSS-keyframe surfaces, but the dialogs,
   // toasts and popovers that moved to motion/react need this gate too — without
   // it they keep springing/sliding for users who asked us not to animate.
+
+
+
   return (
+
     <MotionConfig reducedMotion="user">
       <IframeKeepAliveProvider>
         <AppInner />
@@ -1072,7 +1081,7 @@ function AppInner() {
         // banner keys off `privacyDecisionAt`. They may coexist on the
         // first launch; the banner sits above the modal layer so it
         // stays actionable regardless of the active view.
-        if (!next.onboardingCompleted) {
+        if (!next.onboardingCompleted || !getValidKonsoleSession()) {
           navigate({ kind: 'home', view: 'onboarding' }, { replace: true });
         }
         setDaemonConfigLoaded(true);
@@ -1300,10 +1309,10 @@ function AppInner() {
     await Promise.all([
       shouldSyncMediaProviders
         ? syncMediaProvidersToDaemon(persisted.mediaProviders, {
-            force: options?.forceMediaProviderSync,
-            daemonProviders: daemonMediaProviders,
-            throwOnError: options?.forceMediaProviderSync,
-          })
+          force: options?.forceMediaProviderSync,
+          daemonProviders: daemonMediaProviders,
+          throwOnError: options?.forceMediaProviderSync,
+        })
         : Promise.resolve(),
       syncConfigToDaemon(daemonPayload, { throwOnError: true }),
     ]);
@@ -1550,8 +1559,8 @@ function AppInner() {
       // as a no-design-system project rather than silently inheriting the
       // workspace default.
       const derivedPendingPrompt =
-      input.pendingPrompt ??
-      (input.metadata?.promptTemplate?.prompt?.trim() || undefined);
+        input.pendingPrompt ??
+        (input.metadata?.promptTemplate?.prompt?.trim() || undefined);
 
       const metadata = mergeLinkedDirsIntoMetadata(input.metadata, input.linkedDirs);
       const kind = metadata?.kind ?? null;
@@ -1759,9 +1768,9 @@ function AppInner() {
       }
       const project = result.appliedPluginSnapshotId
         ? {
-            ...result.project,
-            appliedPluginSnapshotId: result.appliedPluginSnapshotId,
-          }
+          ...result.project,
+          appliedPluginSnapshotId: result.appliedPluginSnapshotId,
+        }
         : result.project;
       rememberLocalProject(project.id);
       flushSync(() => {
@@ -1879,9 +1888,9 @@ function AppInner() {
       }
       const project = outcome.appliedPluginSnapshotId
         ? {
-            ...outcome.project,
-            appliedPluginSnapshotId: outcome.appliedPluginSnapshotId,
-          }
+          ...outcome.project,
+          appliedPluginSnapshotId: outcome.appliedPluginSnapshotId,
+        }
         : outcome.project;
       rememberLocalProject(project.id);
       setProjects((curr) => [
@@ -2416,7 +2425,7 @@ function AppInner() {
   const pendingFirstRunOnboardingRoute =
     route.kind === 'home' &&
     route.view === 'home' &&
-    config.onboardingCompleted !== true &&
+    (config.onboardingCompleted !== true || !getValidKonsoleSession()) &&
     !daemonConfigLoaded;
   if (pendingFirstRunOnboardingRoute) {
     appMain = (
@@ -2649,52 +2658,52 @@ function AppInner() {
         }
       />
       <AnimatePresence>
-      {settingsOpen ? (
-        <SettingsDialog
-          initial={config}
-          agents={agents}
-          agentsLoading={agentsLoading}
-          daemonLive={daemonLive}
-          appVersionInfo={appVersionInfo}
-          welcome={settingsWelcome}
-          initialSection={settingsInitialSection}
-          initialHighlight={settingsHighlight}
-          composioConfigLoading={composioConfigLoading}
-          onPersist={handleConfigPersist}
-          onSilentUpdatePreferenceChange={handleSilentUpdatePreferenceChange}
-          onDraftChange={handleSettingsDraftChange}
-          onPersistComposioKey={handleConfigPersistComposioKey}
-          onClose={() => {
-            // Closing the dialog is the canonical "I'm done" gesture
-            // now that there is no global Save button. We mark
-            // onboardingCompleted on close so the welcome modal stops
-            // re-prompting on every refresh, regardless of whether
-            // the user changed anything during the session.
-            const next = resolveSettingsCloseConfig(config, latestPersistedConfigRef.current);
-            if (!next.onboardingCompleted || !config.onboardingCompleted) {
-              latestPersistedConfigRef.current = next;
-              saveConfig(next);
-              void syncConfigToDaemon(next);
-              setConfig(next);
-            }
-            setSettingsOpen(false);
-            settingsDraftConfigRef.current = null;
-            setSettingsHighlight(null);
-          }}
-          onRefreshAgents={refreshAgents}
-          onAmrLoginStatusChange={handleAmrLoginStatusChange}
-          daemonMediaProviders={daemonMediaProviders}
-          daemonMediaProvidersFetchState={daemonMediaProvidersFetchState}
-          mediaProvidersNotice={mediaProvidersNotice}
-          onReloadMediaProviders={reloadMediaProvidersFromDaemon}
-          onProjectsRefresh={refreshProjects}
-          onSkillsChanged={handleSkillsChanged}
-          onDesignSystemsChanged={handleDesignSystemsChanged}
-          onDesignSystemImportRebuildJob={handleDesignSystemImportRebuildJob}
-          providerModelsCache={providerModelsCache}
-          onProviderModelsCacheChange={setProviderModelsCache}
-        />
-      ) : null}
+        {settingsOpen ? (
+          <SettingsDialog
+            initial={config}
+            agents={agents}
+            agentsLoading={agentsLoading}
+            daemonLive={daemonLive}
+            appVersionInfo={appVersionInfo}
+            welcome={settingsWelcome}
+            initialSection={settingsInitialSection}
+            initialHighlight={settingsHighlight}
+            composioConfigLoading={composioConfigLoading}
+            onPersist={handleConfigPersist}
+            onSilentUpdatePreferenceChange={handleSilentUpdatePreferenceChange}
+            onDraftChange={handleSettingsDraftChange}
+            onPersistComposioKey={handleConfigPersistComposioKey}
+            onClose={() => {
+              // Closing the dialog is the canonical "I'm done" gesture
+              // now that there is no global Save button. We mark
+              // onboardingCompleted on close so the welcome modal stops
+              // re-prompting on every refresh, regardless of whether
+              // the user changed anything during the session.
+              const next = resolveSettingsCloseConfig(config, latestPersistedConfigRef.current);
+              if (!next.onboardingCompleted || !config.onboardingCompleted) {
+                latestPersistedConfigRef.current = next;
+                saveConfig(next);
+                void syncConfigToDaemon(next);
+                setConfig(next);
+              }
+              setSettingsOpen(false);
+              settingsDraftConfigRef.current = null;
+              setSettingsHighlight(null);
+            }}
+            onRefreshAgents={refreshAgents}
+            onAmrLoginStatusChange={handleAmrLoginStatusChange}
+            daemonMediaProviders={daemonMediaProviders}
+            daemonMediaProvidersFetchState={daemonMediaProvidersFetchState}
+            mediaProvidersNotice={mediaProvidersNotice}
+            onReloadMediaProviders={reloadMediaProvidersFromDaemon}
+            onProjectsRefresh={refreshProjects}
+            onSkillsChanged={handleSkillsChanged}
+            onDesignSystemsChanged={handleDesignSystemsChanged}
+            onDesignSystemImportRebuildJob={handleDesignSystemImportRebuildJob}
+            providerModelsCache={providerModelsCache}
+            onProviderModelsCacheChange={setProviderModelsCache}
+          />
+        ) : null}
       </AnimatePresence>
       <MemoryToast onOpenMemory={() => openSettings('memory')} />
       {workingDirError ? (
@@ -2720,26 +2729,26 @@ function AppInner() {
           index.css sits above modal backdrops so opening Settings does
           not hide the banner. */}
       <AnimatePresence>
-      {showPrivacyConsent ? (
-        <motion.div
-          initial={{ opacity: 0, y: 20, scale: 0.97 }}
-          animate={{ opacity: 1, y: 0, scale: 1 }}
-          exit={{ opacity: 0, y: 10, scale: 0.97 }}
-          transition={{ type: 'spring', stiffness: 400, damping: 28 }}
-        >
-        <PrivacyConsentModal
-          onShare={() => {
-            // The banner owns only the privacy decision; it does not drive
-            // navigation. Choosing Share keeps the current anonymous identity
-            // when one already exists and enables the telemetry surface.
-            handlePrivacyConsentChoice(true);
-          }}
-          onDecline={() => {
-            handlePrivacyConsentChoice(false);
-          }}
-        />
-      </motion.div>
-      ) : null}
+        {showPrivacyConsent ? (
+          <motion.div
+            initial={{ opacity: 0, y: 20, scale: 0.97 }}
+            animate={{ opacity: 1, y: 0, scale: 1 }}
+            exit={{ opacity: 0, y: 10, scale: 0.97 }}
+            transition={{ type: 'spring', stiffness: 400, damping: 28 }}
+          >
+            <PrivacyConsentModal
+              onShare={() => {
+                // The banner owns only the privacy decision; it does not drive
+                // navigation. Choosing Share keeps the current anonymous identity
+                // when one already exists and enables the telemetry surface.
+                handlePrivacyConsentChoice(true);
+              }}
+              onDecline={() => {
+                handlePrivacyConsentChoice(false);
+              }}
+            />
+          </motion.div>
+        ) : null}
       </AnimatePresence>
     </>
   );

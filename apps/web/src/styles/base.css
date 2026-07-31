@@ -12,6 +12,22 @@ body {
   -moz-osx-font-smoothing: grayscale;
 }
 
+body::before {
+  content: '';
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  z-index: 0;
+  background-image:
+    repeating-linear-gradient(0deg, var(--border-soft) 0px, var(--border-soft) 1px, transparent 1px, transparent 24px),
+    repeating-linear-gradient(90deg, var(--border-soft) 0px, var(--border-soft) 1px, transparent 1px, transparent 24px);
+  opacity: 0.5;
+}
+#root {
+  position: relative;
+  z-index: 1;
+}
+
 .od-loading-shell {
   min-height: 100vh;
   display: grid;

@@ -15,6 +15,19 @@
 .app > .split {
   grid-row: 2;
 }
+.seg-control--execution-mode {
+  display: none !important;
+}
+.workspace-tabs-chrome {
+  height: 0 !important;
+  min-height: 0 !important;
+  max-height: 0 !important;
+  padding: 0 !important;
+  margin: 0 !important;
+  border: 0 !important;
+  overflow: hidden !important;
+  pointer-events: none !important;
+}
 
 .workspace-shell {
   --workspace-tabs-chrome-height: 38px;
@@ -25,7 +38,7 @@
   min-height: 0;
   display: grid;
   grid-template-columns: minmax(0, 1fr);
-  grid-template-rows: 36px minmax(0, 1fr);
+  grid-template-rows:  0px minmax(0, 1fr);
   background: var(--bg-app);
   overflow: hidden;
 }

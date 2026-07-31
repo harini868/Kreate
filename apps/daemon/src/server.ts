@@ -620,6 +620,7 @@ import { registerDeployRoutes, registerDeploymentCheckRoutes } from './routes/de
 import { registerMediaRoutes } from './routes/media.js';
 import { registerProjectRoutes, registerProjectArtifactRoutes, registerProjectFileRoutes, registerProjectUploadRoutes } from './routes/project/index.js';
 import { registerVelaRoutes } from './routes/vela.js';
+import { registerKonsoleRoutes } from './routes/konsole.js';
 import { registerFinalizeRoutes, registerImportRoutes, registerProjectExportRoutes } from './import-export-routes.js';
 import { registerHandoffRoutes } from './routes/handoff.js';
 import { EmptyTranscriptError, synthesizeHandoffPrompt } from './design/index.js';
@@ -3324,6 +3325,7 @@ export async function startServer({
     http: { getPublicBaseUrl },
     env: process.env,
   });
+  registerKonsoleRoutes(app);
 
   const pluginRouteHelpers = {
     PLUGIN_PREVIEWS_DIR,

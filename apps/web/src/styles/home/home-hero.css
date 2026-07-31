@@ -52,7 +52,7 @@
   margin: 0;
   font-family: var(--serif);
   font-weight: 600;
-  font-size: 40px;
+  font-size: 30px;
   letter-spacing: -0.02em;
   color: var(--text-strong);
   text-align: center;
@@ -1251,15 +1251,17 @@
 .home-hero__workdir-row {
   width: 100%;
   max-width: 720px;
-  /* Sit a little below the input card. The parent `.home-hero` flex column
-     adds a 14px gap; we trim ~4px of it so the pickers (and their hover fill)
-     keep a clear ~10px of breathing room below the card instead of colliding
-     with its bottom border. */
-  margin: -4px auto 0;
+  margin: -1px auto 0;
+  padding: 8px 14px;
   display: flex;
   align-items: center;
   justify-content: flex-start;
   gap: 4px;
+  background: var(--bg-subtle);
+  border: 1px solid var(--border);
+  border-top: none;
+  border-radius: 0 0 var(--radius-lg) var(--radius-lg);
+  font-size: 12px;
 }
 /* Thin separator between the persistent design-system picker and the
    working-directory picker when both share the row. */

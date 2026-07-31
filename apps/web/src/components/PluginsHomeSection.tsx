@@ -113,8 +113,28 @@ export function PluginsHomeSection({
     preferDefaultFacet: cardLayout === 'gallery' ? false : preferDefaultFacet,
     locale,
   });
+  const CJK_PATTERN = /[\u4e00-\u9fff\u3040-\u30ff]/;
+  const isChineseEntry = (p: any): boolean =>
+    CJK_PATTERN.test(p?.title ?? '') ||
+    CJK_PATTERN.test(p?.name ?? '') ||
+    CJK_PATTERN.test(p?.description ?? '');
+  const EXCLUDED_TITLES = new Set([
+    'Liquid Background Hero',
+    'NYT-Style Data Chart Frame',
+    'VFX Text Cursor',
+    'Modern Resume',
+    'Device 3D Showcase',
+    'Data Visualization Report',
+    'Magazine Article',
+    'Hyperframes Video',
+    'Glitch Title Frame',
+    'Xiaohongshu Card',
+    'Twitter Share Card',
+  ]);
+  const isExcludedEntry = (p: any): boolean =>
+    EXCLUDED_TITLES.has(p?.title ?? '') || EXCLUDED_TITLES.has(p?.name ?? '');
   const renderedPlugins = useMemo(
-    () => filtered.slice(0, renderLimit),
+    () => filtered.filter((p) => !isChineseEntry(p) && !isExcludedEntry(p)).slice(0, renderLimit),
     [filtered, renderLimit],
   );
   const hasMorePlugins = renderLimit < filtered.length;
