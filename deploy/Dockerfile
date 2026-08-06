@@ -104,8 +104,8 @@ COPY --from=build --chown=open-design:open-design /app/assets/community-pets ./a
 # via the same registry path third-party plugins use.
 COPY --from=build --chown=open-design:open-design /app/plugins/_official ./plugins/_official
 
-RUN mkdir -p /app/.od && \
-    chown -R open-design:open-design /app
+RUN mkdir -p /app/.od /data && \
+    chown -R open-design:open-design /app /data
 
 ENV NODE_ENV=production
 ENV NODE_OPTIONS=--max-old-space-size=192
