@@ -2759,6 +2759,27 @@ export async function startServer({
     res.json({ ok: true, version: versionInfo.version });
   });
 
+  app.get('/api/pg-test', async (_req, res) => {
+    const { testPgConnection } = await import('./pg-db.js');
+    const result = await testPgConnection();
+    res.json(result);
+  });
+
+  app.post('/api/pg-test-insert', async (_req, res) => {
+    const { pgInsertProject, pgListProjects } = await import('./pg-db.js');
+    const testId = 'test-' + Date.now();
+    const now = Date.now();
+    const created = await pgInsertProject({
+      id: testId,
+      userId: 'test-user-123',
+      name: 'PG Test Project',
+      createdAt: now,
+      updatedAt: now,
+    });
+    const all = await pgListProjects();
+    res.json({ created, totalProjects: all.length, allProjects: all });
+  });
+
   app.get('/api/ready', async (_req, res) => {
     const versionInfo = await readCurrentAppVersionInfo();
     const ready = !daemonShuttingDown;

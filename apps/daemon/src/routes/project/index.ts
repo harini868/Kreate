@@ -1465,7 +1465,7 @@ export function registerProjectRoutes(app: Express, ctx: RegisterProjectRoutesDe
     }
   });
 
-  app.get('/api/projects', async (_req, res) => {
+  app.get('/api/projects', async (req, res) => {
     try {
       const locations = await configuredProjectLocations();
       const latestRunStatuses = listLatestProjectRunStatuses(db);
@@ -1487,9 +1487,13 @@ export function registerProjectRoutes(app: Express, ctx: RegisterProjectRoutesDe
         }
       }
       /** @type {import('@open-design/contracts').ProjectsResponse} */
-      const body = {
+      const requestUserId = typeof req.headers['x-konsole-user-id'] === 'string'
+        ? req.headers['x-konsole-user-id']
+        : null;
+       const body = {
         projects: listProjects(db)
           .filter((project: any) => projectVisibleForLocations(project, locations))
+          .filter((project: any) => !requestUserId || !project.userId || project.userId === requestUserId)
           .map((project: any) => ({
             ...project,
             status: brandAwareProjectStatus(
@@ -1718,6 +1722,9 @@ export function registerProjectRoutes(app: Express, ctx: RegisterProjectRoutesDe
               : null,
           createdAt: now,
           updatedAt: now,
+          userId: typeof req.headers['x-konsole-user-id'] === 'string'
+            ? req.headers['x-konsole-user-id']
+            : null,
         });
       } catch (err) {
         if (externalProjectDir) {
@@ -2066,7 +2073,7 @@ export function registerProjectRoutes(app: Express, ctx: RegisterProjectRoutesDe
     }
   });
 
-  app.get('/api/projects/:id', async (req, res) => {
+   app.get('/api/projects/:id', async (req, res) => {
     const project = getProject(db, req.params.id);
     const locations = await configuredProjectLocations();
     if (!project || !projectVisibleForLocations(project, locations))

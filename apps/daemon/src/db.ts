@@ -57,6 +57,7 @@ function migrate(db: SqliteDb): void {
   db.exec(`
     CREATE TABLE IF NOT EXISTS projects (
       id TEXT PRIMARY KEY,
+      user_id TEXT,
       name TEXT NOT NULL,
       skill_id TEXT,
       design_system_id TEXT,
@@ -268,6 +269,9 @@ function migrate(db: SqliteDb): void {
   }
   if (!cols.some((c: DbRow) => c.name === 'custom_instructions')) {
     db.exec(`ALTER TABLE projects ADD COLUMN custom_instructions TEXT`);
+  }
+  if (!cols.some((c: DbRow) => c.name === 'user_id')) {
+    db.exec(`ALTER TABLE projects ADD COLUMN user_id TEXT`);
   }
   const conversationCols = db.prepare(`PRAGMA table_info(conversations)`).all() as DbRow[];
   if (!conversationCols.some((c: DbRow) => c.name === 'session_mode')) {
@@ -609,7 +613,7 @@ function stringifyJsonObjectOrNull(value: unknown) {
 
 // ---------- projects ----------
 
-const PROJECT_COLS = `id, name, skill_id AS skillId,
+const PROJECT_COLS = `id, user_id AS userId, name, skill_id AS skillId,
   design_system_id AS designSystemId,
   pending_prompt AS pendingPrompt,
   metadata_json AS metadataJson,
@@ -831,11 +835,11 @@ export function getProject(db: SqliteDb, id: string) {
 }
 
 export function insertProject(db: SqliteDb, p: DbRow) {
-  db.prepare(
+    db.prepare(
     `INSERT INTO projects
        (id, name, skill_id, design_system_id, pending_prompt,
-        metadata_json, custom_instructions, created_at, updated_at)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        metadata_json, custom_instructions, created_at, updated_at, user_id)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
   ).run(
     p.id,
     p.name,
@@ -846,6 +850,7 @@ export function insertProject(db: SqliteDb, p: DbRow) {
     p.customInstructions ?? null,
     p.createdAt,
     p.updatedAt,
+    p.userId ?? null,
   );
   return getProject(db, p.id);
 }
@@ -896,6 +901,7 @@ function normalizeProject(row: DbRow) {
   }
   return {
     id: row.id,
+    userId: row.userId ?? undefined,
     name: row.name,
     skillId: row.skillId,
     designSystemId: row.designSystemId,

@@ -82,7 +82,11 @@ FROM ${RUNTIME_IMAGE}
 
 RUN apk add --no-cache tini poppler-utils bash git && \
     addgroup -S -g 1001 open-design && \
-    adduser -S -D -H -u 1001 -G open-design open-design
+    adduser -S -D -H -u 1001 -G open-design open-design && \
+    mkdir -p /home/open-design && \
+    chown -R open-design:open-design /home/open-design
+RUN npm install -g opencode-ai
+ENV HOME=/home/open-design
 
 WORKDIR /app
 COPY --from=build --chown=open-design:open-design /app/deploy/daemon ./apps/daemon
@@ -107,9 +111,14 @@ ENV NODE_ENV=production
 ENV NODE_OPTIONS=--max-old-space-size=192
 ENV OD_BIND_HOST=0.0.0.0
 ENV OD_PORT=7456
+ENV OD_PUBLIC_PORT=8080
+ENV OD_WEB_PORT=8080
 
-EXPOSE 7456
+COPY --chown=open-design:open-design deploy/start.sh /app/start.sh
+RUN chmod +x /app/start.sh
+
+EXPOSE 8080
 
 USER open-design
 ENTRYPOINT ["/sbin/tini", "--"]
-CMD ["node", "apps/daemon/dist/cli.js", "--no-open"]
+CMD ["/app/start.sh"]
