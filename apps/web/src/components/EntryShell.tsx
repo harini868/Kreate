@@ -1808,8 +1808,8 @@ function OnboardingView({
     label: onboardingProviderModelLabel(model),
   }));
 
-  function updateApiConfig(patch: Partial<ApiProtocolConfig>) {
-    const protocol = config.apiProtocol ?? 'anthropic';
+  function updateApiConfig(patch: Partial<ApiProtocolConfig>, protocolOverride?: ApiProtocol) {
+    const protocol = protocolOverride ?? config.apiProtocol ?? 'anthropic';
     const currentConfig: ApiProtocolConfig = {
       apiKey: config.apiKey,
       baseUrl: config.baseUrl,
@@ -2496,13 +2496,12 @@ function OnboardingView({
     return <KonsoleWelcomeScreen onLoggedIn={(session) => {
       onApiProtocolChange('openai');
       const konsoleProvider = KNOWN_PROVIDERS.find((p) => p.label === 'Konsole');
-      onModeChange('api');
       updateApiConfig({
         apiKey: session.token,
         baseUrl: konsoleProvider?.baseUrl ?? 'https://api.konsole.one/v1',
         model: defaultKnownProviderModel(konsoleProvider),
         apiProviderBaseUrl: konsoleProvider?.baseUrl ?? null,
-      });
+      }, 'openai');
       void handleFinishToHome();
     }} />;
   }

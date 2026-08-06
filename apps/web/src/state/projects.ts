@@ -1,3 +1,4 @@
+import { getValidKonsoleSession } from '../providers/konsole-session';
 // Project / conversation / message / tab persistence — backed by the
 // daemon's SQLite store. All writes round-trip through HTTP so projects
 // stay coherent across multiple browser tabs and across restarts.
@@ -38,7 +39,10 @@ export type { PluginShareAction } from '@open-design/contracts';
 
 export async function listProjects(options?: { throwOnError?: boolean }): Promise<Project[]> {
   try {
-    const resp = await fetch('/api/projects');
+    const konsoleSession = getValidKonsoleSession();
+    const resp = await fetch('/api/projects', {
+      headers: konsoleSession ? { 'X-Konsole-User-Id': konsoleSession.id } : {},
+    });
     if (!resp.ok) {
       if (options?.throwOnError) throw new Error(`projects ${resp.status}`);
       return [];
@@ -106,9 +110,13 @@ export async function createProject(input: {
     // calling it directly throws — the surrounding try/catch then turns
     // the Create button into a silent no-op (issue #849).
     const id = randomUUID();
+    const konsoleSession = getValidKonsoleSession();
     const resp = await fetch('/api/projects', {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: {
+        'Content-Type': 'application/json',
+        ...(konsoleSession ? { 'X-Konsole-User-Id': konsoleSession.id } : {}),
+      },
       body: JSON.stringify({ id, ...input }),
     });
     if (!resp.ok) {

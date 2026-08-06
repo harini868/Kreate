@@ -1,0 +1,44 @@
+﻿services:
+  kreate:
+    build:
+      context: .
+      dockerfile: deploy/Dockerfile
+    ports:
+      # Only the public-facing proxy port is exposed. The daemon's internal
+      # port (7456) is intentionally NOT published here — it should never be
+      # reachable from outside the container.
+      - "8080:8080"
+    environment:
+      - OD_BIND_HOST=0.0.0.0
+      - OD_PORT=7456
+      - OD_PUBLIC_PORT=8080
+      - NODE_ENV=production
+      # Set a real token before running — do not leave this default in any
+      # shared or production environment.
+      - OD_API_TOKEN=${OD_API_TOKEN:?Set OD_API_TOKEN in your .env file before starting}
+      - OD_DATA_DIR=/data
+      # Optional: only set this if you're testing against the in-progress
+      # Postgres migration. Omit to use the default embedded SQLite.
+      # - DATABASE_URL=${DATABASE_URL}
+    volumes:
+      - kreate_data:/data
+    restart: unless-stopped
+
+  # Optional: only needed if testing the in-progress Postgres migration.
+  # Not required for a standard v1 deployment (SQLite is used by default).
+  postgres:
+    image: postgres:16-alpine
+    environment:
+      - POSTGRES_USER=kreate
+      - POSTGRES_PASSWORD=${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in your .env file}
+      - POSTGRES_DB=kreate
+    ports:
+      - "5432:5432"
+    volumes:
+      - kreate_postgres_data:/var/lib/postgresql/data
+    profiles:
+      - postgres
+
+volumes:
+  kreate_data:
+  kreate_postgres_data:
