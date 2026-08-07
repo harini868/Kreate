@@ -1839,7 +1839,7 @@ function OnboardingView({
   }
 
   useEffect(() => {
-    if (step === 2 && config.apiProviderBaseUrl === 'https://api.konsole.one/v1') {
+    if (step === 2 && config.apiProviderBaseUrl === (process.env.NEXT_PUBLIC_SAFEAI_BASE_URL || 'https://api.konsole.one/v1')) {
       setStep(3);
     }
   }, [step, config.apiProviderBaseUrl]);

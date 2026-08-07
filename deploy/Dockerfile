@@ -9,6 +9,7 @@ ARG http_proxy
 ARG https_proxy
 ARG no_proxy
 ARG NO_PROXY
+ARG SAFEAI_BASE_URL
 
 ENV HTTP_PROXY=${HTTP_PROXY}
 ENV HTTPS_PROXY=${HTTPS_PROXY}
@@ -17,6 +18,7 @@ ENV https_proxy=${https_proxy}
 ENV no_proxy=${no_proxy}
 ENV NO_PROXY=${NO_PROXY}
 ENV CI=true
+ENV NEXT_PUBLIC_SAFEAI_BASE_URL=${SAFEAI_BASE_URL}
 
 RUN apk add --no-cache python3 make g++
 

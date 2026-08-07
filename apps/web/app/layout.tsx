@@ -7,10 +7,10 @@ import '../src/index.css';
 import '../src/styles/home/index.css';
 
 export const metadata: Metadata = {
-  title: 'Open Design',
-  icons: {
-    icon: '/app-icon.png',
-    apple: '/app-icon.png',
+  title: 'Kreate',
+   icons: {
+    icon: '/konsole-icon.png',
+    apple: '/konsole-icon.png',
   },
 };
 

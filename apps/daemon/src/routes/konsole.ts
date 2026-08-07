@@ -8,8 +8,7 @@
 
 import type { Express, Request, Response } from 'express';
 
-const KONSOLE_API_BASE = 'https://api.konsole.one';
-
+const KONSOLE_API_BASE = process.env.SAFEAI_BASE_URL || 'https://api.konsole.one';
 interface ForwardOptions {
   method: 'GET' | 'POST';
   forwardAuth?: boolean;

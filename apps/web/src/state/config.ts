@@ -210,7 +210,7 @@ export const KNOWN_PROVIDERS: KnownProvider[] = [
   {
   label: 'Konsole',
   protocol: 'openai',
-  baseUrl: 'https://api.konsole.one/v1',
+  baseUrl: process.env.NEXT_PUBLIC_SAFEAI_BASE_URL || 'https://api.konsole.one/v1',
   preferredModels: ['auto', 'claude-sonnet-5', 'gpt-5.6-sol', 'glm-5.2'],
 },
   {
