@@ -20,6 +20,8 @@
 // matching the spec §23 promise that "bundled plugins replace only on
 // daemon upgrade".
 
+import { pgDeleteInstalledPlugin,getPgPool } from '../pg-db.js';
+import { pgGetInstalledPlugin, pgUpsertInstalledPlugin, pgGetBundledContentDigest, pgSetBundledContentDigest } from '../pg-db.js';
 import path from 'node:path';
 import { createHash } from 'node:crypto';
 import { promises as fsp } from 'node:fs';
@@ -113,7 +115,7 @@ export async function registerBundledPlugins(
     }
   }
 
-  const pruned = pruneRemovedBundledPlugins(input.db, seenFolderIds);
+  const pruned = await pruneRemovedBundledPlugins(seenFolderIds);
   return { registered: out, pruned, warnings };
 }
 
@@ -124,17 +126,14 @@ export async function registerBundledPlugins(
 // record whose backing files no longer exist. Scoped to
 // source_kind='bundled' so user installs are never touched, and only runs
 // after a successful walk (the ENOENT early-return above never prunes).
-function pruneRemovedBundledPlugins(
-  db: SqliteDb,
+async function pruneRemovedBundledPlugins(
   present: ReadonlySet<string>,
-): string[] {
-  const rows = db
-    .prepare(`SELECT id FROM installed_plugins WHERE source_kind = 'bundled'`)
-    .all() as Array<{ id: string }>;
+): Promise<string[]> {
+  const result = await getPgPool().query(`SELECT id FROM installed_plugins WHERE source_kind = 'bundled'`);
   const pruned: string[] = [];
-  for (const row of rows) {
+  for (const row of result.rows) {
     if (present.has(row.id)) continue;
-    deleteInstalledPlugin(db, row.id);
+    await pgDeleteInstalledPlugin(row.id);
     pruned.push(row.id);
   }
   return pruned;
@@ -248,14 +247,14 @@ async function registerOne(args: {
   // makes it into the manifest object (adaptAgentSkill keeps only frontmatter
   // fields), so a prose-only SKILL.md edit would be invisible to a
   // manifest-equality check while still being a real content change.
-  const existing = getInstalledPlugin(args.input.db, record.id);
+ const existing = await pgGetInstalledPlugin(record.id);
   const contentDigest = await computeBundledContentDigest(args.folder);
-  const existingDigest = existing ? getBundledContentDigest(args.input.db, record.id) : null;
+  const existingDigest = existing ? await pgGetBundledContentDigest(record.id) : null;
   if (existing && existingDigest === contentDigest) {
     record = { ...record, installedAt: existing.installedAt, updatedAt: existing.updatedAt };
   }
-  upsertInstalledPlugin(args.input.db, record);
-  setBundledContentDigest(args.input.db, record.id, contentDigest);
+   await pgUpsertInstalledPlugin(record);
+  await pgSetBundledContentDigest(record.id, contentDigest);
   args.seenFolderIds.add(record.id);
   args.out.push(record);
 }

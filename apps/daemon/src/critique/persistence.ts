@@ -85,7 +85,7 @@ interface RoundsPayload {
   recoveryReason?: string;
 }
 
-function serializeRoundsPayload(
+export function serializeRoundsPayload(
   rounds: CritiqueRoundSummary[],
   recoveryReason?: string,
 ): string {
@@ -98,7 +98,7 @@ function serializeRoundsPayload(
   return JSON.stringify(payload);
 }
 
-function parseRoundsPayload(json: string): { rounds: CritiqueRoundSummary[]; recoveryReason?: string } {
+export function parseRoundsPayload(json: string): { rounds: CritiqueRoundSummary[]; recoveryReason?: string } {
   try {
     const parsed: unknown = JSON.parse(json);
     if (Array.isArray(parsed)) {

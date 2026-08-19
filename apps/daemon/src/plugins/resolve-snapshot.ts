@@ -19,7 +19,10 @@
 // This module is the single entry point for both project create and
 // run start; all snapshot wiring goes through here so the behavior stays
 // deterministic across CLI / desktop / web.
-
+import { readPluginEnvKnobs } from '../app-config.js';
+import { pgCreateSnapshot } from '../pg-db.js';
+import { randomUUID } from 'node:crypto';
+import { pgReadProjectPinnedSnapshotId, pgGetSnapshot, pgGetInstalledPlugin } from '../pg-db.js';
 import type Database from 'better-sqlite3';
 import type {
   AppliedPluginSnapshot,
@@ -136,7 +139,7 @@ function pickPluginFields(body: Record<string, unknown> | null | undefined) {
   return { pluginId, snapshotId, pluginInputs, grantCaps, locale };
 }
 
-export function resolvePluginSnapshot(input: ResolveSnapshotInput): ResolveSnapshotResult {
+export async function resolvePluginSnapshot(input: ResolveSnapshotInput): Promise<ResolveSnapshotResult> {
   const fields = pickPluginFields(input.body);
   // If the caller didn't name a plugin / snapshot in the body but a
   // snapshot is already pinned to the project (set by a prior project /
@@ -153,7 +156,7 @@ export function resolvePluginSnapshot(input: ResolveSnapshotInput): ResolveSnaps
 
   // Path 1: explicit snapshot id — look it up and verify status.
   if (fields.snapshotId) {
-    const snapshot = getSnapshot(input.db, fields.snapshotId);
+    const snapshot = await pgGetSnapshot(fields.snapshotId) as AppliedPluginSnapshot | null;
     if (!snapshot) {
       return {
         ok: false,
@@ -194,7 +197,7 @@ export function resolvePluginSnapshot(input: ResolveSnapshotInput): ResolveSnaps
   }
 
   // Path 2: pluginId — run apply, persist a new snapshot.
-  const plugin = getInstalledPlugin(input.db, fields.pluginId!);
+  const plugin = await pgGetInstalledPlugin(fields.pluginId!);
   if (!plugin) {
     return {
       ok: false,
@@ -254,7 +257,16 @@ export function resolvePluginSnapshot(input: ResolveSnapshotInput): ResolveSnaps
     });
   }
 
-  const persisted = createSnapshot(input.db, {
+  const now = Date.now();
+  const expiresAt = input.runId
+    ? null
+    : readPluginEnvKnobs().snapshotUnreferencedTtlDays > 0
+      ? now + readPluginEnvKnobs().snapshotUnreferencedTtlDays * 24 * 60 * 60 * 1000
+      : null;
+  const persisted = await pgCreateSnapshot({
+    id: randomUUID(),
+    appliedAt: now,
+    expiresAt,
     projectId: input.projectId,
     conversationId: input.conversationId ?? null,
     runId: input.runId ?? null,
@@ -286,11 +298,12 @@ export function resolvePluginSnapshot(input: ResolveSnapshotInput): ResolveSnaps
     mcpServers: result.appliedPlugin.mcpServers,
     query: result.query,
   });
-
+  if (!persisted) throw new Error('Failed to persist plugin snapshot');
+  const typedPersisted = persisted as AppliedPluginSnapshot;
   return finalizeOk({
     input,
-    snapshot: persisted,
-    applyResult: { ...result, appliedPlugin: persisted },
+    snapshot: typedPersisted,
+    applyResult: { ...result, appliedPlugin: typedPersisted },
     created: true,
   });
 }

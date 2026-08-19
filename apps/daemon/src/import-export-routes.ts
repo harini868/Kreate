@@ -1,3 +1,4 @@
+﻿import { pgSetTabs } from './pg-db.js';
 import type { Express, Response } from 'express';
 import { PROJECT_EXPORT_MANIFEST_SCHEMA, isExportFormat } from '@open-design/contracts';
 import nodePath from 'node:path';
@@ -37,7 +38,7 @@ export function registerImportRoutes(app: Express, ctx: RegisterImportRoutesDeps
   // A project root (imported folder OR a working-dir rebind) must not point at a
   // system directory or a credential store. Binding it at $HOME / ~/.ssh / etc.
   // would let the project file API read or delete the user's private keys and
-  // credentials. `isBlockedSystemDir` covers /etc, /proc, …; credential dirs use
+  // credentials. `isBlockedSystemDir` covers /etc, /proc, â€¦; credential dirs use
   // a prefix match; the home ROOT only exact-matches so legitimate subfolders
   // (e.g. ~/Projects) stay usable. Shared by both entry points so neither can
   // be used to bypass the other. Returns a rejection reason, or null if allowed.
@@ -113,7 +114,7 @@ export function registerImportRoutes(app: Express, ctx: RegisterImportRoutesDeps
           createdAt: now,
           updatedAt: now,
         });
-        setTabs(db, id, [imported.entryFile], imported.entryFile);
+        await pgSetTabs( id, [imported.entryFile], imported.entryFile);
         res.json({
           project,
           conversationId: cid,
@@ -129,7 +130,7 @@ export function registerImportRoutes(app: Express, ctx: RegisterImportRoutesDeps
 
   // Import an existing local folder as a project. The user picks a folder
   // and OD works inside it directly: every write goes to metadata.baseDir.
-  // No copy, no shadow tree — the user owns the workspace and is
+  // No copy, no shadow tree â€” the user owns the workspace and is
   // responsible for their own version control (git, time machine, etc.),
   // mirroring how Cursor / Claude Code / Aider behave.
   // Replace an existing project's working directory in-place. Mirrors
@@ -257,7 +258,7 @@ export function registerImportRoutes(app: Express, ctx: RegisterImportRoutesDeps
       // Folder imports should land on Design Files so users can choose from
       // the imported folder's artifacts. Persist an empty saved tab state so
       // ProjectView does not auto-open the detected primary file on hydration.
-      setTabs(db, projectId, [], null);
+      await pgSetTabs( projectId, [], null);
       /** @type {import('@open-design/contracts').ReplaceProjectWorkingDirResponse} */
       const body = { project: updated, baseDir: normalizedPath, entryFile };
       res.json(body);
@@ -326,7 +327,7 @@ export function registerImportRoutes(app: Express, ctx: RegisterImportRoutesDeps
         return sendApiError(res, 400, 'BAD_REQUEST', 'baseDir must be absolute');
       }
       // Resolve symlinks once at import and persist the canonical path.
-      // Without this, a user-controlled symlink (e.g. ~/sneaky → /etc) at
+      // Without this, a user-controlled symlink (e.g. ~/sneaky â†’ /etc) at
       // baseDir would let writeProjectFile escape the project sandbox at
       // every later call: resolveSafe checks the *literal* baseDir, but
       // the OS follows the symlink at write time. realpath() collapses
@@ -337,7 +338,7 @@ export function registerImportRoutes(app: Express, ctx: RegisterImportRoutesDeps
       } catch {
         return sendApiError(res, 400, 'BAD_REQUEST', 'folder not found');
       }
-      // realpath resolved → lstat the canonical path to ensure it's a
+      // realpath resolved â†’ lstat the canonical path to ensure it's a
       // real directory, not another symlink (defense-in-depth).
       let dirStat;
       try {
@@ -420,7 +421,7 @@ export function registerImportRoutes(app: Express, ctx: RegisterImportRoutesDeps
       // Folder imports should land on Design Files so users can choose from
       // the imported folder's artifacts. Persist an empty saved tab state so
       // ProjectView does not auto-open the detected primary file on hydration.
-      setTabs(db, id, [], null);
+      await pgSetTabs( id, [], null);
       /** @type {import('@open-design/contracts').ImportFolderResponse} */
       const body = { project, conversationId: cid, entryFile };
       res.json(body);
@@ -489,7 +490,7 @@ export function registerProjectExportRoutes(app: Express, ctx: RegisterProjectEx
     if (rendered.errorCode === 'NO_SLIDES' || (format === 'pptx' && isNoSlideDeckRenderError(rendered))) {
       return {
         status: 422,
-        message: 'this artifact is not a slide deck — export it as PDF or an image instead',
+        message: 'this artifact is not a slide deck â€” export it as PDF or an image instead',
       };
     }
     if (rendered.errorCode === 'SLIDE_INDEX_OUT_OF_RANGE') {
@@ -510,7 +511,7 @@ export function registerProjectExportRoutes(app: Express, ctx: RegisterProjectEx
   // Shared screenshot-export flow: render the deck to one PNG per slide via the
   // desktop's Electron Chromium, then assemble the requested binary. Both the
   // .pptx and raster-.pdf routes funnel through here. Like the PDF route, it
-  // requires the desktop runtime — there is no headless renderer in a bare
+  // requires the desktop runtime â€” there is no headless renderer in a bare
   // daemon yet, so a web-only deployment gets a clear 501.
   async function handleScreenshotExport(
     res: Response,
@@ -656,7 +657,7 @@ export function registerProjectExportRoutes(app: Express, ctx: RegisterProjectEx
         await buildDeckRenderInput(renderOptions);
       // The renderer call is a cross-process IPC (requestJsonIpc, 600s). A
       // missing desktop process, broken socket, or timeout is an upstream
-      // renderer outage — surface it as 502 UPSTREAM_UNAVAILABLE (matching the
+      // renderer outage â€” surface it as 502 UPSTREAM_UNAVAILABLE (matching the
       // `!rendered.ok` branch below), not the outer 400 BAD_REQUEST which is for
       // genuine request-validation / assembly errors.
       let rendered;
@@ -678,7 +679,7 @@ export function registerProjectExportRoutes(app: Express, ctx: RegisterProjectEx
       }
 
       // Editable PPTX: the renderer wrote a finished .pptx (native shapes/text)
-      // to the scratch dir. Stream it directly — no image assembly. Confine the
+      // to the scratch dir. Stream it directly â€” no image assembly. Confine the
       // path to the scratch dir, same defense as the image handoff.
       if (renderOptions.editable) {
         if (!rendered.ok || typeof rendered.pptxFile !== 'string') {
@@ -739,12 +740,12 @@ export function registerProjectExportRoutes(app: Express, ctx: RegisterProjectEx
           res,
           422,
           'BAD_REQUEST',
-          'this artifact is not a slide deck — export it as PDF or an image instead',
+          'this artifact is not a slide deck â€” export it as PDF or an image instead',
         );
       }
       // Prefer the on-disk file handoff; fall back to base64 data URLs for older
       // desktop builds that don't honor outputDir. Confine the handoff files to
-      // the canonical scratch dir before reading — a malformed renderer response
+      // the canonical scratch dir before reading â€” a malformed renderer response
       // must not make the daemon read & stream back arbitrary files (path
       // traversal / symlink escape), since cleanup only removes renderOutputDir.
       let images: Awaited<ReturnType<typeof readSlideFiles>>;
@@ -843,7 +844,7 @@ export function registerProjectExportRoutes(app: Express, ctx: RegisterProjectEx
         String(err?.message || err),
       );
     } finally {
-      // Remove the scratch render dir regardless of success — these files are
+      // Remove the scratch render dir regardless of success â€” these files are
       // pure transient handoff, never served or persisted.
       if (renderOutputDir) {
         await fs.promises.rm(renderOutputDir, { recursive: true, force: true }).catch(() => {});
@@ -851,8 +852,8 @@ export function registerProjectExportRoutes(app: Express, ctx: RegisterProjectEx
     }
   }
   // Streams a ZIP of the project's on-disk tree so the "Download as .zip"
-  // share menu can hand the user the actual files they uploaded — e.g. the
-  // imported `ui-design/` folder — instead of a one-file snapshot of the
+  // share menu can hand the user the actual files they uploaded â€” e.g. the
+  // imported `ui-design/` folder â€” instead of a one-file snapshot of the
   // rendered HTML. `root` scopes the archive to a subdirectory; without
   // it, the whole project is packed.
   app.get('/api/projects/:id/archive', async (req, res) => {
@@ -869,7 +870,7 @@ export function registerProjectExportRoutes(app: Express, ctx: RegisterProjectEx
       const fileSlug = sanitizeArchiveFilename(baseName || fallbackName) || 'project';
       const filename = `${fileSlug}.zip`;
       // RFC 5987 dance: legacy `filename=` carries an ASCII fallback, while
-      // `filename*=UTF-8''…` lets modern browsers pick up project names
+      // `filename*=UTF-8''â€¦` lets modern browsers pick up project names
       // with non-ASCII characters (accents, CJK, etc.) without mojibake.
       const asciiFallback =
         filename.replace(/[^\x20-\x7e]/g, '_').replace(/"/g, '_') || 'project.zip';
@@ -1010,7 +1011,7 @@ export function registerProjectExportRoutes(app: Express, ctx: RegisterProjectEx
 
   // Programmatic image export: a single pixel-perfect PNG. For a deck it renders
   // the requested slide (`index`) at 1920x1080; for an ordinary page it renders
-  // the whole document at natural size. Viewport-independent — unlike the
+  // the whole document at natural size. Viewport-independent â€” unlike the
   // host-compositor snapshot, the size never depends on the preview pane.
   app.post('/api/projects/:id/export/image', async (req, res) => {
     await handleScreenshotExport(res, 'image', req.params.id, req.body);
@@ -1018,7 +1019,7 @@ export function registerProjectExportRoutes(app: Express, ctx: RegisterProjectEx
 
   // Generic programmatic export (PDF / image / PPTX) for the `od export` CLI and
   // any caller using the shared `ExportRequest` contract. EVERY format rasterizes
-  // through the desktop screenshot renderer — `pdf` is the raster screenshot PDF
+  // through the desktop screenshot renderer â€” `pdf` is the raster screenshot PDF
   // (one page per deck slide / per viewport for a long page), exactly like the
   // dedicated /export/{pptx,pdf-image,image} routes and what the web UI uses.
   // There is deliberately NO vector printToPDF path here: it drops CJK glyphs in
@@ -1049,7 +1050,7 @@ export function registerProjectExportRoutes(app: Express, ctx: RegisterProjectEx
 
   // Export endpoint: serves an HTML body with every same-project
   // top-level `<link rel=stylesheet>` / `<script src>` inlined.
-  // Counterpart to GET /api/projects/:id/raw/* — that route stays
+  // Counterpart to GET /api/projects/:id/raw/* â€” that route stays
   // URL-load (one request per asset; FileViewer's default since
   // PR #384). This route exists for explicit "Inline top-level
   // CSS/JS" exports + the screenshot path where the headless browser
@@ -1058,13 +1059,13 @@ export function registerProjectExportRoutes(app: Express, ctx: RegisterProjectEx
   // Scope is intentionally narrow: only `<link rel=stylesheet>` and
   // `<script src>` are rewritten. `<img src>`, CSS `url(...)` refs,
   // `@import`, ES module imports, font sources, and similar remain
-  // external in the response — see the docstring on
+  // external in the response â€” see the docstring on
   // `apps/daemon/src/inline-assets.ts` for the full not-rewritten list
   // and rationale. A fully offline "self-contained" export with image
   // and font bundling would be a follow-up issue.
   //
   // Null-origin (sandboxed iframe srcdoc) callers are intentionally
-  // NOT supported — the only consumers are the daemon UI (same-origin)
+  // NOT supported â€” the only consumers are the daemon UI (same-origin)
   // and server-side screenshot tooling (no Origin header). The
   // response also carries `Content-Security-Policy: sandbox
   // allow-scripts` so top-level browser navigation (no Origin header,
@@ -1101,8 +1102,8 @@ export function registerProjectExportRoutes(app: Express, ctx: RegisterProjectEx
       // The size check + mime check both run pre-buffer here, mirroring
       // the sibling-asset stat-then-read contract round 4 already
       // applied via AssetHandle. Size fires before mime so an oversize
-      // non-HTML file returns 413 (not 415) — that ordering is the
-      // observable Red→Green for this round.
+      // non-HTML file returns 413 (not 415) â€” that ordering is the
+      // observable Redâ†’Green for this round.
       //
       // The helper's ownerBytes check (inline-assets.ts:127-133) stays
       // as defense-in-depth: it still catches direct in-process callers
@@ -1240,7 +1241,7 @@ export function registerProjectExportRoutes(app: Express, ctx: RegisterProjectEx
       // through. Without a CSP, any JS in the exported document would
       // run at daemon origin with access to /api/, cookies, localStorage,
       // etc. `sandbox allow-scripts` treats the response like a sandboxed
-      // iframe with an opaque origin — scripts execute (that's the point
+      // iframe with an opaque origin â€” scripts execute (that's the point
       // of inlining JS for screenshot tooling), but cannot read cookies,
       // hit /api/, or escalate to daemon-origin privileges.
       res.setHeader('Content-Security-Policy', 'sandbox allow-scripts');

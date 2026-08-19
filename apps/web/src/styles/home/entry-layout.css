@@ -42,7 +42,7 @@
 }
 
 .entry-shell--no-header .entry.entry--rail-open {
-  grid-template-columns: var(--entry-rail-width, 56px) minmax(0, 1fr);
+  grid-template-columns: var(--entry-rail-width, 96px) minmax(0, 1fr);
 }
 
 /* Left rail — docked column. Lives in the grid's first track; collapsed the
@@ -628,7 +628,7 @@
   position: relative;
   width: 36px;
   height: 36px;
-  padding: 0;
+  padding: 0 10px;
   border: 0;
   border-radius: var(--radius);
   background: transparent;
@@ -1571,13 +1571,16 @@
 
 /* Mode segmented control */
 .inline-switcher__seg {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
+  display: flex;
+  justify-content: center;
   gap: 4px;
   padding: 3px;
   background: var(--bg-subtle);
   border-radius: var(--radius);
   border: 1px solid var(--border-soft);
+}
+.inline-switcher__seg .inline-switcher__seg-btn {
+  flex: 1 1 auto;
 }
 
 .inline-switcher__seg-btn {
@@ -4775,7 +4778,7 @@
 
 @media (max-width: 900px) {
   .entry-nav-rail {
-    width: 56px;
+    width: 96px;
   }
 
   .entry-main__inner {

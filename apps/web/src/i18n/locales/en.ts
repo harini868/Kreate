@@ -349,7 +349,7 @@ export const en: Dict = {
   'settings.onboardingFinish': 'Finish setup',
   'settings.kicker': 'Settings',
   'settings.title': 'Execution mode',
-  'settings.subtitle': 'Choose Local CLI or BYOK.',
+  'settings.subtitle': 'BYOK.',
   'settings.modeAria': 'Execution mode',
   'settings.protocolAria': 'API protocol',
   'settings.modeDaemon': 'Local CLI',

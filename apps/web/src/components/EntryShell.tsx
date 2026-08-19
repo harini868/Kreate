@@ -983,6 +983,8 @@ export function EntryShell({
           projects={projects}
           onOpenProject={onOpenProject}
           onOpenSettings={() => onOpenSettings()}
+          onDeleteProject={onDeleteProject}
+          onRenameProject={onRenameProject}
         />
         <main className="entry-main entry-main--scroll" ref={entryMainScrollRef}>
           <div className="entry-main__topbar">

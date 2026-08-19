@@ -1,3 +1,4 @@
+﻿import { pgUpsertAgentSession } from './pg-db.js';
 import { createHash, randomUUID } from 'node:crypto';
 
 import type Database from 'better-sqlite3';
@@ -31,7 +32,7 @@ export interface AgentResumeContext {
   storedStablePromptHash: string | null;
   /**
    * Per-section digests behind `storedStablePromptHash`, for naming which input
-   * drifted when the hash no longer matches. Diagnostic only — never an input
+   * drifted when the hash no longer matches. Diagnostic only â€” never an input
    * to the resume decision.
    */
   storedStableSections: StableSectionHashes | null;
@@ -44,8 +45,8 @@ export type CapturedAgentSessionResult = 'stored' | 'cleared' | 'skipped';
 /**
  * Resume identity guard. A stored upstream session is only safe to continue
  * (and to `skipTranscript` for) when the conversation has not changed shape
- * under it. We reject the resume — forcing a fresh session reseeded with the
- * full transcript — when:
+ * under it. We reject the resume â€” forcing a fresh session reseeded with the
+ * full transcript â€” when:
  *  - the model changed (the session was built under a different model),
  *  - the cwd changed (different workspace identity), or
  *  - the conversation advanced under the session: the assistant message the
@@ -53,8 +54,8 @@ export type CapturedAgentSessionResult = 'stored' | 'cleared' | 'skipped';
  *    (another agent ran in between, or the message was edited/removed).
  *
  * The cursor is the session's own last assistant message id. At the next turn's
- * resolve time the latest completed assistant message — excluding the current
- * run's in-flight placeholder — must still be that id. A null stored cursor (row
+ * resolve time the latest completed assistant message â€” excluding the current
+ * run's in-flight placeholder â€” must still be that id. A null stored cursor (row
  * written before this guard shipped) cannot be verified, so it is treated as
  * unsafe and reseeded once.
  */
@@ -135,7 +136,7 @@ export function resolveAgentResumeContext(
  * `.jsonl` writes in a shared cwd). Clear the stored row so the next turn does
  * not resume stale history; it will start fresh and seed from the transcript.
  */
-export function persistCapturedAgentSession(
+export async function persistCapturedAgentSession(
   db: SqliteDb,
   input: {
     conversationId: string | null | undefined;
@@ -151,10 +152,10 @@ export function persistCapturedAgentSession(
     cwd?: string | null;
     lastMessageId?: string | null;
   },
-): CapturedAgentSessionResult {
+): Promise<CapturedAgentSessionResult> {
   if (!input.conversationId) return 'skipped';
   if (input.sessionId) {
-    upsertAgentSession(db, {
+    await pgUpsertAgentSession({
       conversationId: input.conversationId,
       agentId: input.agentId,
       sessionId: input.sessionId,
@@ -163,6 +164,7 @@ export function persistCapturedAgentSession(
       model: input.model ?? null,
       cwd: input.cwd ?? null,
       lastMessageId: input.lastMessageId ?? null,
+      updatedAt: Date.now(),
     });
     return 'stored';
   }
@@ -174,7 +176,7 @@ export function persistCapturedAgentSession(
 // longer exists on disk (session pruned, repo moved machines, ~/.claude
 // cleared). Verified against the installed CLI (v2.1.178): the first pattern
 // matches its "No conversation found with session ID: <id>" string. These stay
-// as a fast path, but Claude's human-readable prose drifts across builds — when
+// as a fast path, but Claude's human-readable prose drifts across builds â€” when
 // it does, none of these match and the stale session id is never cleared, so
 // every turn retries the same dead `--resume` (#4275). The structured detector
 // below is the version-stable primary; treat these patterns as a complement.
@@ -192,7 +194,7 @@ const CLAUDE_RESUME_FAILURE_PATTERNS: RegExp[] = [
  * loaded fails LOCALLY, before any API call, so the terminal result is
  * `is_error` with zero turns and zero API time. A genuine in-turn failure
  * (overload / network) spends real API time (`duration_api_ms > 0`) and/or
- * completes a turn, so it is deliberately left alone — a transient blip must
+ * completes a turn, so it is deliberately left alone â€” a transient blip must
  * not drop a still-valid session.
  */
 function hasClaudeResumeFailureResultEvent(text: string): boolean {
@@ -248,7 +250,7 @@ export function computeIncludeStable(
  * signatures are matched on `stderr` (where Claude prints the failure); the
  * version-stable structured `result` event is matched on `stdout` (the
  * stream-json channel). We deliberately do NOT scan ordinary assistant stdout
- * for the prose phrases — a successful turn whose model text happens to contain
+ * for the prose phrases â€” a successful turn whose model text happens to contain
  * "session not found" must not be mistaken for a resume failure.
  */
 export function isClaudeResumeFailure(stderr: string, stdout = ''): boolean {
@@ -294,7 +296,7 @@ export function isOpencodeResumeFailure(text: string): boolean {
  * Per-agent dispatch for "the session/thread I asked to resume is gone".
  * Generalizes the resume-fallback so every `resumesSessionViaCli` adapter
  * routes through one decision point in server.ts. Unknown agents return false
- * (no fallback) — a new resume-capable adapter must opt in here explicitly.
+ * (no fallback) â€” a new resume-capable adapter must opt in here explicitly.
  *
  * Detection scans only the CLI's FAILURE channel, never successful assistant
  * output: codex/opencode print their resume-miss to `stderr` (a generic phrase
@@ -321,7 +323,7 @@ export function isAgentResumeFailure(
 
 // vela (AMR) reports a missing resumed session as a structured ACP JSON-RPC
 // error `{"error":{"data":{"kind":"resume_failed",...}}}` on stdout (the
-// protocol channel). Match the structured marker — not a bare word — so a
+// protocol channel). Match the structured marker â€” not a bare word â€” so a
 // model reply that merely mentions "resume_failed" cannot trip it.
 const AMR_RESUME_FAILURE_PATTERN = /"kind"\s*:\s*"resume_failed"/;
 const AMR_OPENCODE_EVENT_STREAM_RESUME_FAILURE_PATTERNS: RegExp[] = [

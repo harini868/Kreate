@@ -1,3 +1,10 @@
+﻿import { pgGetInstalledPlugin } from '../pg-db.js';
+import { detectSkillPluginCandidate } from '../plugins/skill-candidates.js';
+import {
+  pgGetProject, pgGetConversation, pgListConversationsForProject, pgUpsertMessage,
+  pgPinAssistantMessageOnRunCreate, pgLinkSnapshotToRun, pgReconcileAssistantMessageOnRunEnd,
+  pgConversationTurnIndexForRun, pgDetectSkillPluginCandidateOnRunSuccess, pgInsertSkillPluginCandidate,
+} from '../pg-db.js';
 import type { Express, Request, Response } from 'express';
 import type Database from 'better-sqlite3';
 import fs from 'node:fs';
@@ -158,6 +165,7 @@ interface ChatRun {
   appliedPluginSnapshotId?: string | null;
   pluginId?: string | null;
   clientType?: 'desktop' | 'web';
+  konsoleToken?: string | null;
   sessionMode?: string | null;
   context?: Record<string, unknown> | null;
   events: RunEventRecord[];
@@ -543,6 +551,9 @@ export function registerRunRoutes(app: Express, ctx: RegisterRunRoutesDeps) {
     if (ctx.lifecycle.isDaemonShuttingDown()) {
       return sendApiError(res, 503, 'UPSTREAM_UNAVAILABLE', 'daemon is shutting down');
     }
+    const konsoleToken = typeof req.headers['x-konsole-token'] === 'string'
+      ? req.headers['x-konsole-token']
+      : null;
     const requestBody = toJsonRecord(req.body);
     const mediaExecution = parseMediaExecutionPolicyInput(requestBody.mediaExecution);
     if (!mediaExecution.ok) {
@@ -572,7 +583,7 @@ export function registerRunRoutes(app: Express, ctx: RegisterRunRoutesDeps) {
         requestBody.pluginId || requestBody.appliedPluginSnapshotId;
       let runResolveBody: JsonRecord = requestBody;
       if (!explicitPlugin) {
-        const projectRow = toProjectRecord(getProject(db, requestBody.projectId));
+        const projectRow = toProjectRecord(await pgGetProject( requestBody.projectId));
         const hasPin =
           typeof projectRow?.appliedPluginSnapshotId === 'string'
           && projectRow.appliedPluginSnapshotId.length > 0;
@@ -580,12 +591,12 @@ export function registerRunRoutes(app: Express, ctx: RegisterRunRoutesDeps) {
           const fallbackPluginId = defaultScenarioPluginIdForProjectMetadata(
             toScenarioProjectMetadata(projectRow?.metadata),
           );
-          if (fallbackPluginId && getInstalledPlugin(db, fallbackPluginId)) {
+          if (fallbackPluginId && (await pgGetInstalledPlugin(fallbackPluginId))) {
             runResolveBody = { ...requestBody, pluginId: fallbackPluginId };
           }
         }
       }
-      const resolved = resolvePluginSnapshot({
+      const resolved = await resolvePluginSnapshot({
         db,
         body: runResolveBody,
         projectId: requestBody.projectId,
@@ -626,7 +637,7 @@ export function registerRunRoutes(app: Express, ctx: RegisterRunRoutesDeps) {
     let runProject: ProjectRecord | null = null;
     if (typeof meta.projectId === 'string' && meta.projectId) {
       try {
-        runProject = toProjectRecord(getProject(db, meta.projectId));
+        runProject = toProjectRecord(await pgGetProject( meta.projectId));
         assertSandboxProjectRootAvailable(runProject?.metadata);
       } catch (err) {
         if (err instanceof SandboxImportedProjectError) {
@@ -687,7 +698,7 @@ export function registerRunRoutes(app: Express, ctx: RegisterRunRoutesDeps) {
       (typeof meta.conversationId !== 'string' || !meta.conversationId)
     ) {
       try {
-        const convs = toConversationRecords(listConversations(db, meta.projectId));
+        const convs = toConversationRecords(await pgListConversationsForProject( meta.projectId));
         const defaultConv = convs.length > 0
           ? [...convs].sort((a, b) => {
               const aCreated = Number(a?.createdAt);
@@ -708,7 +719,7 @@ export function registerRunRoutes(app: Express, ctx: RegisterRunRoutesDeps) {
               ? meta.message
               : null;
           if (promptForUserMessage) {
-            upsertMessage(db, defaultConv.id, {
+            await pgUpsertMessage(defaultConv.id, {
               id: randomUUID(),
               role: 'user',
               content: promptForUserMessage,
@@ -723,12 +734,12 @@ export function registerRunRoutes(app: Express, ctx: RegisterRunRoutesDeps) {
     }
     const conversationSession =
       typeof meta.conversationId === 'string' && meta.conversationId
-        ? getConversation(db, meta.conversationId)
+        ? await pgGetConversation( meta.conversationId)
         : null;
     // A run may only attach to a conversation owned by its own project. Without
     // this guard a request pairing projectId=A with a conversationId owned by
     // project B runs in A's cwd but pins its messages and native session under
-    // B — corrupting B's chat history and resume identity. Mirror the ownership
+    // B â€” corrupting B's chat history and resume identity. Mirror the ownership
     // check the sibling routes already enforce (handoff.ts, terminal.ts).
     if (
       conversationSession &&
@@ -742,13 +753,13 @@ export function registerRunRoutes(app: Express, ctx: RegisterRunRoutesDeps) {
       meta.sessionMode === 'chat' || meta.sessionMode === 'design' || meta.sessionMode === 'plan'
         ? normalizeConversationSessionMode(meta.sessionMode)
         : normalizeConversationSessionMode(conversationSession?.sessionMode);
-    const run = design.runs.create(meta);
+const run = design.runs.create(meta);
+    run.konsoleToken = konsoleToken;
     try {
-      pinAssistantMessageOnRunCreate(db, run);
+      pgPinAssistantMessageOnRunCreate(run);
     } catch (err) {
-      console.warn('[runs] message create pin failed', err);
-    }
-    const declaredClient = String(req.get('x-od-client') ?? '').toLowerCase();
+      console.warn('[chat] message create pin failed', err);
+    }    const declaredClient = String(req.get('x-od-client') ?? '').toLowerCase();
     if (declaredClient === 'desktop' || declaredClient === 'web') {
       run.clientType = declaredClient;
     } else {
@@ -758,7 +769,7 @@ export function registerRunRoutes(app: Express, ctx: RegisterRunRoutesDeps) {
     if (resolvedSnapshot?.ok) {
       try {
         const { linkSnapshotToRun } = await import('../plugins/snapshots.js');
-        linkSnapshotToRun(db, resolvedSnapshot.snapshotId, run.id);
+        pgLinkSnapshotToRun( resolvedSnapshot.snapshotId, run.id);
       } catch {
         // Linking is best-effort here; in-memory run still carries the id.
       }
@@ -783,12 +794,15 @@ export function registerRunRoutes(app: Express, ctx: RegisterRunRoutesDeps) {
         db,
       });
     }
-    reconcileAssistantMessageOnRunEnd(db, design.runs, run);
+    pgReconcileAssistantMessageOnRunEnd(design.runs, run);
     if (run.projectId && run.conversationId) {
       try {
-        const project = toProjectRecord(getProject(db, run.projectId));
+        const project = toProjectRecord(await pgGetProject( run.projectId));
         const projectRoot = resolveProjectDir(PROJECTS_DIR, run.projectId, project?.metadata);
-        detectSkillPluginCandidateOnRunSuccess(db, design.runs, run, requestBody, projectRoot);
+         pgDetectSkillPluginCandidateOnRunSuccess(
+          design.runs, run, requestBody, projectRoot,
+          detectSkillPluginCandidate, pgInsertSkillPluginCandidate,
+        );
       } catch (err) {
         console.warn('[plugins] skill candidate hook setup failed', err);
       }
@@ -806,10 +820,10 @@ export function registerRunRoutes(app: Express, ctx: RegisterRunRoutesDeps) {
     const hintDsEnrichment = analyticsHints.dsEnrichment === true;
     const requestProjectId = typeof reqBody.projectId === 'string' ? reqBody.projectId : null;
     if (hintDsEnrichment && requestProjectId) {
-      design.runs.wait(run).then((status: TerminalRunStatus) => {
+      design.runs.wait(run).then(async (status: TerminalRunStatus) => {
         if (runResultFromStatus(status.status) !== 'success') return;
         try {
-          const enrichedProject = toProjectRecord(getProject(db, requestProjectId));
+          const enrichedProject = toProjectRecord(await pgGetProject( requestProjectId));
           if (enrichedProject && isProjectEnrichableDesignSystem(enrichedProject)) {
             updateProject(db, requestProjectId, {
               metadata: {
@@ -889,7 +903,7 @@ export function registerRunRoutes(app: Express, ctx: RegisterRunRoutesDeps) {
         ? analyticsHints.projectTurnIndex
         : undefined;
       const conversationTurnIndex = run.conversationId
-        ? conversationTurnIndexForRun(db, run.conversationId, run.id)
+        ? await pgConversationTurnIndexForRun( run.conversationId, run.id)
         : null;
       const sessionDimensionProps = {
         ...(hintTurnIndex !== undefined ? { turn_index: hintTurnIndex } : {}),
@@ -905,7 +919,7 @@ export function registerRunRoutes(app: Express, ctx: RegisterRunRoutesDeps) {
           : {}),
       };
       const runProjectForAnalytics = requestProjectId
-        ? toProjectRecord(getProject(db, requestProjectId))
+        ? toProjectRecord(await pgGetProject( requestProjectId))
         : null;
       const analyticsDesignSystemSelection = resolveEffectiveDesignSystemSelection({
         requestDesignSystemId: reqBody.designSystemId,
@@ -954,7 +968,7 @@ export function registerRunRoutes(app: Express, ctx: RegisterRunRoutesDeps) {
       // Map the internal DS selection source -> the wire `design_system_source`
       // enum (previously hard-wired to unknown/not_applicable). And derive
       // official-vs-custom from the id shape (`user:<id>` => custom). See the
-      // design-system tracking spec §3.5 (U3/U4).
+      // design-system tracking spec Â§3.5 (U3/U4).
       const dsSelectedId = analyticsDesignSystemSelection.id;
       const designSystemSourceForRun: TrackingDesignSystemSource = (() => {
         switch (analyticsDesignSystemSelection.source) {
@@ -978,7 +992,7 @@ export function registerRunRoutes(app: Express, ctx: RegisterRunRoutesDeps) {
         : undefined;
       const designSystemSlugForRun =
         dsSelectedId && !dsSelectedId.startsWith('user:') ? dsSelectedId : undefined;
-      // E1 (tracking spec §3.4): a DS-project run that edits an EXISTING design
+      // E1 (tracking spec Â§3.4): a DS-project run that edits an EXISTING design
       // system carries which surface drove it. comment/mark ride their own
       // entry_from; everything else editing an existing DS is the chat surface.
       // First-generation runs (no existing artifact) get no edit_surface.
@@ -1118,7 +1132,7 @@ export function registerRunRoutes(app: Express, ctx: RegisterRunRoutesDeps) {
           reqBody.model,
           userQueryTokens,
         );
-        // Whether this run is a non-first turn in its conversation — i.e. a
+        // Whether this run is a non-first turn in its conversation â€” i.e. a
         // prior completed assistant turn exists (excluding this run's own
         // placeholder). The session-reuse cache win only applies to follow-up
         // turns, so slicing `first_call_cache_hit_ratio` by this flag is the
@@ -1138,7 +1152,7 @@ export function registerRunRoutes(app: Express, ctx: RegisterRunRoutesDeps) {
             )
           : false;
         // Resolve the turn's first-call usage (cache-hit of the OPENING model
-        // call — the signal session reuse moves). Every coding agent except
+        // call â€” the signal session reuse moves). Every coding agent except
         // codex reports per-call usage on the stream, so the forward-scanned
         // first usage event IS the opening call. codex reports only a single
         // cumulative `turn.completed` usage on the stream, so its first stream
@@ -1279,7 +1293,7 @@ export function registerRunRoutes(app: Express, ctx: RegisterRunRoutesDeps) {
             stable_prompt_cache_miss_reason: run.promptCache?.missReason,
             // Which stable-prefix input drifted, for miss_reason
             // 'stable-prompt-changed' only. `unattributed` means the prefix
-            // moved but no tracked section did — a coverage gap in
+            // moved but no tracked section did â€” a coverage gap in
             // prompts/stable-sections.ts, not a cause.
             stable_prompt_changed_sections: run.promptCache?.changedSections ?? undefined,
             area: isDesignSystemRun ? 'design_system_generation' : 'chat_panel',
@@ -1392,7 +1406,7 @@ export function registerRunRoutes(app: Express, ctx: RegisterRunRoutesDeps) {
         // `run_finished` (usage/timing/tools), not only run_created baseProps.
         // Keep the base insertId here: reconcileDurableRunTerminals appends
         // `-finish` when replaying. Storing `${runInsertId}-finish` would
-        // produce `…-finish-finish` and can duplicate PostHog events.
+        // produce `â€¦-finish-finish` and can duplicate PostHog events.
         design.runs.setAnalyticsRecovery?.(run, {
           context: analyticsContext,
           properties: finishedProperties,
@@ -1423,7 +1437,7 @@ export function registerRunRoutes(app: Express, ctx: RegisterRunRoutesDeps) {
     const run = design.runs.get(runId);
     if (!run) return sendApiError(res, 404, 'NOT_FOUND', 'run not found');
     const status = design.runs.statusBody(run);
-    const project = run.projectId ? toProjectRecord(getProject(db, run.projectId)) : null;
+    const project = run.projectId ? toProjectRecord(await pgGetProject( run.projectId)) : null;
     let files: ProjectFileEntry[] = [];
     if (project) {
       const packageMetadata = run.projectMetadata ?? null;
@@ -1578,10 +1592,13 @@ export function registerRunRoutes(app: Express, ctx: RegisterRunRoutesDeps) {
     res.json(body);
   });
 
-  app.post('/api/chat', (req: ApiRequest, res: ApiResponse) => {
+  app.post('/api/chat', async (req: ApiRequest, res: ApiResponse) => {
     if (ctx.lifecycle.isDaemonShuttingDown()) {
       return sendApiError(res, 503, 'UPSTREAM_UNAVAILABLE', 'daemon is shutting down');
     }
+    const konsoleToken = typeof req.headers['x-konsole-token'] === 'string'
+      ? req.headers['x-konsole-token']
+      : null;
     const requestBody = toJsonRecord(req.body);
     const mediaExecution = parseMediaExecutionPolicyInput(requestBody.mediaExecution);
     if (!mediaExecution.ok) {
@@ -1594,7 +1611,7 @@ export function registerRunRoutes(app: Express, ctx: RegisterRunRoutesDeps) {
     let chatProject: ProjectRecord | null = null;
     if (typeof requestBody.projectId === 'string' && requestBody.projectId) {
       try {
-        chatProject = toProjectRecord(getProject(db, requestBody.projectId));
+        chatProject = toProjectRecord(await pgGetProject( requestBody.projectId));
         assertSandboxProjectRootAvailable(chatProject?.metadata);
       } catch (err) {
         if (err instanceof SandboxImportedProjectError) {
@@ -1619,11 +1636,11 @@ export function registerRunRoutes(app: Express, ctx: RegisterRunRoutesDeps) {
     // A chat run may only attach to a conversation owned by its own project.
     // Without this guard, pairing projectId=A with a conversationId owned by
     // project B runs in A's cwd but pins messages and the native session under
-    // B — corrupting B's history and resume identity. Mirror the ownership
+    // B â€” corrupting B's history and resume identity. Mirror the ownership
     // check the sibling routes already enforce (handoff.ts, terminal.ts).
     if (typeof requestBody.projectId === 'string' && requestBody.projectId &&
         typeof requestBody.conversationId === 'string' && requestBody.conversationId) {
-      const chatConversation = getConversation(db, requestBody.conversationId);
+      const chatConversation = await pgGetConversation( requestBody.conversationId);
       if (chatConversation && chatConversation.projectId !== requestBody.projectId) {
         return sendApiError(res, 404, 'CONVERSATION_NOT_FOUND', 'conversation not found for project');
       }
@@ -1644,12 +1661,12 @@ export function registerRunRoutes(app: Express, ctx: RegisterRunRoutesDeps) {
     }
     const run = design.runs.create(meta);
     try {
-      pinAssistantMessageOnRunCreate(db, run);
+      pgPinAssistantMessageOnRunCreate(run);
     } catch (err) {
       console.warn('[chat] message create pin failed', err);
     }
     design.runs.stream(run, req, res);
-    reconcileAssistantMessageOnRunEnd(db, design.runs, run);
+    pgReconcileAssistantMessageOnRunEnd(design.runs, run);
     design.runs.start(run, () => startChatRun(meta, run));
   });
 }

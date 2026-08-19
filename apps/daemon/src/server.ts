@@ -1,4 +1,8 @@
-// @ts-nocheck
+﻿// @ts-nocheck
+import { pgGetProject, pgGetConversation, pgInsertProject, pgInsertConversation, pgUpsertMessage, pgLinkSnapshotToRun, pgUpsertAgentSession } from './pg-db.js';
+import { pgGetProject, pgGetConversation } from './pg-db.js';
+import { pgGetProject, pgGetConversation, pgInsertProject, pgInsertConversation, pgUpsertMessage } from './pg-db.js';
+import { pgGetProject, pgGetConversation, pgInsertProject, pgInsertConversation, pgUpsertMessage, pgLinkSnapshotToRun } from './pg-db.js';
 import type {
   DesktopExportArtifactInput,
   DesktopExportArtifactResult,
@@ -740,7 +744,7 @@ const DAEMON_RESOURCE_ROOT = resolveDaemonResourceRoot({
     process.env.OD_INSTALLATION_DIR,
   ],
 });
-// Built web app lives in `out/` — that's where Next.js writes the static
+// Built web app lives in `out/` â€” that's where Next.js writes the static
 // export configured in next.config.ts. The folder name used to be `dist/`
 // when this project shipped with Vite; the daemon serves whatever the
 // frontend toolchain emits, no further config needed.
@@ -791,7 +795,7 @@ const DESIGN_SYSTEMS_DIR = resolveDaemonResourceDir(
 );
 // Renderable templates pulled out of `skills/` by the skills/design-templates
 // split (PR #955) so the EntryView Templates tab gets the large rendering
-// catalogue and Settings → Skills only carries functional skills the agent
+// catalogue and Settings â†’ Skills only carries functional skills the agent
 // invokes mid-task. See specs/current/skills-and-design-templates.md.
 const DESIGN_TEMPLATES_DIR = resolveDaemonResourceDir(
   DAEMON_RESOURCE_ROOT,
@@ -896,11 +900,11 @@ const pluginAssetCache = createPluginAssetCache({
 });
 // User-imported design templates mirror USER_SKILLS_DIR but are scanned
 // against DESIGN_TEMPLATES_DIR rather than SKILLS_DIR so the EntryView
-// Templates surface and the Settings → Skills surface stay decoupled.
+// Templates surface and the Settings â†’ Skills surface stay decoupled.
 const USER_DESIGN_TEMPLATES_DIR = path.join(RUNTIME_DATA_DIR, 'design-templates');
 // Multi-root tuples used everywhere the daemon resolves a skill / template
 // id without knowing which surface it came from. SKILL_ROOTS drives
-// Settings → Skills; DESIGN_TEMPLATE_ROOTS drives the EntryView Templates
+// Settings â†’ Skills; DESIGN_TEMPLATE_ROOTS drives the EntryView Templates
 // gallery; ALL_SKILL_LIKE_ROOTS spans both for chat run system-prompt
 // composition and the orbit template resolver, where stored project ids
 // can resolve to either root after the split.
@@ -912,7 +916,7 @@ const ALL_SKILL_LIKE_ROOTS = [
   SKILLS_DIR,
   DESIGN_TEMPLATES_DIR,
 ];
-// Global OD Library data root — owned, content-addressed assets captured by
+// Global OD Library data root â€” owned, content-addressed assets captured by
 // the clipper / `od library import`. Derived from RUNTIME_DATA_DIR per the
 // daemon data directory contract.
 const LIBRARY_DIR = path.join(RUNTIME_DATA_DIR, 'library');
@@ -934,7 +938,7 @@ let routineService = null;
 const mcpPendingAuth = new PendingAuthCache();
 
 /**
- * Resolve the daemon's public base URL — the origin the user's browser
+ * Resolve the daemon's public base URL â€” the origin the user's browser
  * (or the OAuth provider) reaches us at. Order of precedence:
  *
  *   1. `OD_PUBLIC_BASE_URL` env var. Cloud and packaged-electron deployments
@@ -943,7 +947,7 @@ const mcpPendingAuth = new PendingAuthCache();
  *      local dev and most reverse-proxy setups (Express respects
  *      `trust proxy` so X-Forwarded-* headers are honored).
  *
- * The OAuth callback URI is derived from this — it MUST be reachable from
+ * The OAuth callback URI is derived from this â€” it MUST be reachable from
  * the user's browser, otherwise the redirect after auth lands on
  * ERR_CONNECTION_REFUSED. Misconfiguration is loud: the OAuth provider
  * will reject `redirect_uri` mismatches.
@@ -966,9 +970,9 @@ function mcpOAuthCallbackUrl(req) {
 /**
  * Refresh an expired token using the OAuth client context that the original
  * authorization-code exchange persisted alongside the token. Refresh tokens
- * are bound (RFC 6749 §6) to the client that received them, so we MUST
+ * are bound (RFC 6749 Â§6) to the client that received them, so we MUST
  * refresh against the same `tokenEndpoint` / `clientId` / `clientSecret`
- * pair — re-running discovery with a different redirect URI would risk
+ * pair â€” re-running discovery with a different redirect URI would risk
  * registering a new client_id that the upstream then rejects the refresh
  * for. Tokens persisted before that context was recorded can't be safely
  * refreshed; the caller treats `null` as "needs reconnect".
@@ -1009,7 +1013,7 @@ const activeChatAgentEventSinks = new Map();
 const activeProjectEventSinks = new Map();
 // Per-chat-run handles, keyed by runId. Lets non-stream side effects
 // (live-artifact create, project events) reach back into the chat
-// run's local state — currently used by the artifact quiet-period
+// run's local state â€” currently used by the artifact quiet-period
 // shortcut (#1451) so a successful artifact registration can shorten
 // the inactivity watchdog without the chat path having to poll a
 // store.
@@ -1098,7 +1102,7 @@ const PROMPT_TEMP_FILE = () =>
   '.od-prompt-' + Date.now() + '-' + Math.random().toString(36).slice(2, 8) + '.md';
 const promptFileBootstrap = (fp) =>
   `Your full instructions are stored in the file: ${fp.replace(/\\/g, '/')}. ` +
-  'Open that file first and follow every instruction in it exactly — ' +
+  'Open that file first and follow every instruction in it exactly â€” ' +
   'it contains the system prompt, design system, skill workflow, and user request. ' +
   'Do not begin your response until you have read the entire file.';
 
@@ -1153,8 +1157,8 @@ export function createAgentRuntimeEnv(
     }
   }
 
-  // Ensure the node binary directory is on PATH so agent sub-processes —
-  // in particular npm .cmd shims on Windows that run `"node" script.js` —
+  // Ensure the node binary directory is on PATH so agent sub-processes â€”
+  // in particular npm .cmd shims on Windows that run `"node" script.js` â€”
   // can find the same node binary that runs the daemon even when the daemon
   // was launched with a full path to node and the directory was not on PATH.
   const nodeBinDir = path.dirname(nodeBin);
@@ -1163,7 +1167,7 @@ export function createAgentRuntimeEnv(
     // than 'PATH'. Locate the key case-insensitively so we read and write the
     // same entry that child_process.spawn consults. If we blindly write a new
     // 'PATH' key alongside an existing 'Path', Node's case-insensitive env
-    // de-duplication on Windows lets the new key win — dropping all inherited
+    // de-duplication on Windows lets the new key win â€” dropping all inherited
     // directories (git, npm, agent shims, etc.) from the child's search path.
     const pathKey = Object.keys(env).find((k) => k.toLowerCase() === 'path') ?? 'PATH';
     const existingPath = typeof env[pathKey] === 'string' ? (env[pathKey] as string) : '';
@@ -1268,13 +1272,13 @@ const LANGFUSE_TERMINAL_FALLBACK_DELAY_MS = 15_000;
 
 // Fold per-run work-completeness signals off the agent event stream (#1247 /
 // #1060). Invoked for EVERY agent event via the single emitAgentEvent choke
-// point, so it covers every runtime (Claude stream, qoder, pi-rpc, ACP, …), not
+// point, so it covers every runtime (Claude stream, qoder, pi-rpc, ACP, â€¦), not
 // just Claude:
 //   - the most recent TodoWrite snapshot's `todos` become run.lastTodoSnapshot,
 //     so finish() can judge whether declared work was left unfinished;
 //   - a turn-terminal event cut off by max_tokens sets run.truncatedMidTurn, so
 //     a truncated generation is flagged incomplete regardless of its todos.
-// Never keys off a mid-turn `tool_use` pause — only turn_end / usage terminals.
+// Never keys off a mid-turn `tool_use` pause â€” only turn_end / usage terminals.
 function captureRunWorkCompletenessSignals(run, ev) {
   if (!run || !ev || typeof ev !== 'object') return;
   if (ev.type === 'tool_use' && isTodoWriteToolName(ev.name)) {
@@ -1454,9 +1458,9 @@ const BRIEF_FORM_IDS = new Set(['discovery', 'task-type']);
 /**
  * Pick the `# Instructions` override for a form-answer turn. Brief forms
  * (discovery / task-type) normally transition straight to the build; when a
- * registered prompt flow step (prompts/flow-steps.ts) is still pending —
+ * registered prompt flow step (prompts/flow-steps.ts) is still pending â€”
  * its section composed into this run's system prompt but its form never
- * surfaced in the conversation — that step's override wins so the model
+ * surfaced in the conversation â€” that step's override wins so the model
  * emits the step's form (e.g. the inspiration picker) before building.
  * Selection is deterministic here because the daemon knows the run's
  * grounding state; the model must never reconcile contradicting directives.
@@ -1482,7 +1486,7 @@ function formAnswerTransitionForCurrentPrompt(currentPrompt, options = {}) {
     '## Latest user turn - form answers submitted',
     trimmed,
     '',
-    // Keep the wording in lock-step with main — the stronger "do not
+    // Keep the wording in lock-step with main â€” the stronger "do not
     // emit any `<question-form>`" suppression now lives in the
     // system-prompt `FORM_ANSWERED_SYSTEM_OVERRIDE` block, which
     // every plain / stream-json adapter sees. Diverging the
@@ -1514,7 +1518,7 @@ export function composeChatUserRequestForAgent(
 ) {
   // When the adapter resumes its own session (today: `agy -c`), the
   // daemon-rendered `## user` / `## assistant` transcript is a duplicate
-  // of what the upstream CLI already has in memory — and the embedded
+  // of what the upstream CLI already has in memory â€” and the embedded
   // copy carries the literal `<question-form>` markup the agent emitted
   // on turn 1, which the model then re-emits on turn 2. Send only the
   // latest user turn (`currentPrompt`) in that case; the upstream
@@ -1879,7 +1883,7 @@ const pluginUpload = multer({
   },
 });
 
-// Figma `.fig` import — memory storage so the offline decoder gets the raw
+// Figma `.fig` import â€” memory storage so the offline decoder gets the raw
 // bytes without a temp-file round-trip. The decoder unzips + kiwi-decodes
 // in-process and writes the snapshot under the project cwd.
 const figmaUpload = multer({
@@ -1895,7 +1899,7 @@ const pluginShareTaskStore = createPluginShareTaskStore({
 });
 
 // Project-scoped multi-file upload. Lands files directly in the project
-// folder (flat — same shape FileWorkspace expects), so the composer's
+// folder (flat â€” same shape FileWorkspace expects), so the composer's
 // pasted/dropped/picked images become referenceable filenames the agent
 // can Read or @-mention without any cross-folder gymnastics.
 // Bridge between the multer upload-storage destination (built at module
@@ -1903,7 +1907,7 @@ const pluginShareTaskStore = createPluginShareTaskStore({
 // startServer() sets this so the upload destination can route attachments
 // into the right project root, including folder-imported projects whose
 // files live under metadata.baseDir.
-let projectMetadataLookup: ((id: string) => Record<string, unknown> | null) | null = null;
+let projectMetadataLookup: ((id: string) => Promise<Record<string, unknown> | null>) | null = null;
 
 const projectUpload = multer({
   storage: multer.diskStorage({
@@ -1915,7 +1919,7 @@ const projectUpload = multer({
         // it sees. projectMetadataLookup is populated at startServer() boot
         // and keyed by project id; null fallback gives the standard
         // .od/projects/<id>/ behavior for non-imported projects.
-        const meta = projectMetadataLookup?.(req.params.id) ?? null;
+        const meta = (await projectMetadataLookup?.(req.params.id)) ?? null;
         // Optional `dir` form field (sent BEFORE the file parts by the web
         // client) routes uploads into a subfolder, so files dropped/picked
         // while viewing a folder land there instead of the project root. The
@@ -1950,7 +1954,7 @@ const projectUpload = multer({
       cb(null, uniqueUploadFileName(uploadDir, safe, reserved));
     },
   }),
-  limits: { fileSize: 200 * 1024 * 1024 },  // 200MB — covers the largest design assets we expect (PPTX/PDF/raw images)
+  limits: { fileSize: 200 * 1024 * 1024 },  // 200MB â€” covers the largest design assets we expect (PPTX/PDF/raw images)
 });
 
 function uniqueUploadFileName(uploadDir, safeName, reserved) {
@@ -2082,7 +2086,7 @@ export type DesktopPdfExporter = (input: DesktopExportPdfInput) => Promise<Deskt
 export type DesktopSlideRenderer = (input: DesktopRenderSlidesInput) => Promise<DesktopRenderSlidesResult>;
 export type DesktopArtifactExporter = (input: DesktopExportArtifactInput) => Promise<DesktopExportArtifactResult>;
 
-// Loosely typed shape — we only access `namespace`, `base`, `mode`, and
+// Loosely typed shape â€” we only access `namespace`, `base`, `mode`, and
 // `source` from the runtime context when building the diagnostics export.
 // Anything richer would force a dependency from server.ts into the sidecar
 // package, which the boundary checks explicitly forbid.
@@ -2124,14 +2128,14 @@ export async function startServer({
   let daemonShuttingDown = false;
   const extraAllowedOrigins = configuredAllowedOrigins();
 
-  // Plan §3.K1 / spec §15.7 — bound-API-token guard.
+  // Plan Â§3.K1 / spec Â§15.7 â€” bound-API-token guard.
   //
   // The daemon refuses to bind to a public interface unless an
-  // OD_API_TOKEN is set. This is the spec §16 Phase 5 safety floor:
+  // OD_API_TOKEN is set. This is the spec Â§16 Phase 5 safety floor:
   // a hosted operator can no longer accidentally publish an unsecured
   // daemon by setting OD_BIND_HOST=0.0.0.0 without a token.
   //
-  // Loopback hosts (127.0.0.1 / ::1 / localhost) are always allowed —
+  // Loopback hosts (127.0.0.1 / ::1 / localhost) are always allowed â€”
   // the desktop / dev flow remains unchanged. Setting OD_API_TOKEN is
   // purely additive: when present, every /api/* request must carry a
   // matching `Authorization: Bearer <token>` header (loopback origins
@@ -2151,7 +2155,7 @@ export async function startServer({
   installRouteRegistrationGuard(app);
   // Clipper page captures are self-contained HTML with inlined images plus a
   // Figma IR, which for an image-heavy site (The Economist, news front pages)
-  // runs to tens of MB — far past a normal JSON body. Give the ingest route a
+  // runs to tens of MB â€” far past a normal JSON body. Give the ingest route a
   // dedicated generous limit so a full-page capture doesn't 413; the rest of the
   // API stays at the conservative 4mb. Registered first so this parser claims
   // the ingest body before the global one (express.json is a no-op once a body
@@ -2159,13 +2163,13 @@ export async function startServer({
   app.use('/api/library/ingest', express.json({ limit: '128mb' }));
   // Brand extract-from-html carries the full rendered page DOM (+ collected CSS)
   // the web read out of the in-app browser tab after the user cleared an anti-bot
-  // wall — well past 4mb for image/markup-heavy sites. Give it a dedicated limit
+  // wall â€” well past 4mb for image/markup-heavy sites. Give it a dedicated limit
   // (registered before the global parser so it claims the body first).
   app.use('/api/brands/:id/extract-from-html', express.json({ limit: '32mb' }));
   app.use(express.json({ limit: '4mb' }));
   const projectPreviewScopes = createProjectPreviewScopeRegistry();
 
-  // Plan §3.K1 — bearer-token middleware.
+  // Plan Â§3.K1 â€” bearer-token middleware.
   //
   // Active only when OD_API_TOKEN is set and API auth is not disabled.
   // Loopback origins skip the
@@ -2331,7 +2335,7 @@ export async function startServer({
     }
 
     const origin = req.headers.origin;
-    // Non-browser client → allow.
+    // Non-browser client â†’ allow.
     if (origin == null || origin === '') return next();
 
     // Origin: null (sandboxed iframes).  Only allowed for safe, read-only
@@ -2386,8 +2390,8 @@ export async function startServer({
   } = createToolRequestAuth(toolTokenRegistry);
   // Wire the upload-destination bridge to this db so multer can route
   // file uploads into baseDir-rooted projects' actual folders.
-  projectMetadataLookup = (id) => {
-    try { return getProject(db, id)?.metadata ?? null; } catch { return null; }
+  projectMetadataLookup = async (id) => {
+    try { return (await pgGetProject(id))?.metadata ?? null; } catch { return null; }
   };
   configureConnectorCredentialStore(new FileConnectorCredentialStore(RUNTIME_DATA_DIR));
   configureComposioConfigStore(RUNTIME_DATA_DIR);
@@ -2455,11 +2459,11 @@ export async function startServer({
   }
 
   let bundledMarketplaceEntries = [];
-  // Plan §3.I3 / spec §23.3.5 — register every plugin under
+  // Plan Â§3.I3 / spec Â§23.3.5 â€” register every plugin under
   // <resourceRoot>/plugins/_official/** in packaged runs, or
   // <projectRoot>/plugins/_official/** in workspace runs, as bundled plugins. The walker
   // is idempotent (upserts on every boot) so a daemon upgrade rotates
-  // the bundled set in lockstep with the code. ENOENT is silent —
+  // the bundled set in lockstep with the code. ENOENT is silent â€”
   // running the daemon outside the dev tree just skips this step.
   try {
     const result = await registerBundledPlugins({
@@ -2525,7 +2529,7 @@ export async function startServer({
     console.warn(`[plugins] registry seed failed: ${(err)?.message ?? err}`);
   }
 
-  // Plan §3.A5 / spec §16 Phase 5 / PB2: periodic snapshot GC. Disabled
+  // Plan Â§3.A5 / spec Â§16 Phase 5 / PB2: periodic snapshot GC. Disabled
   // when OD_SNAPSHOT_GC_INTERVAL_MS is 0; otherwise one-time bootstrap
   // sweep + interval. The function returns a NOOP_HANDLE when disabled
   // so we don't have to branch on the result.
@@ -2545,7 +2549,7 @@ export async function startServer({
   // Memory hygiene: one-time removal of entries the retired chat
   // auto-extraction pipelines wrote (regex-pack artifacts + chat-form
   // residue in user_profile). Marker-gated inside, so this is a no-op on
-  // every boot after the first. Best-effort — memory cleanup must never
+  // every boot after the first. Best-effort â€” memory cleanup must never
   // block the daemon from serving.
   try {
     const memoryCleanup = await runAutoExtractionCleanup(RUNTIME_DATA_DIR);
@@ -2590,7 +2594,7 @@ export async function startServer({
     paths: { RUNTIME_DATA_DIR },
   });
 
-  // Reconcile follow-up — the inline POST /api/projects body that lived
+  // Reconcile follow-up â€” the inline POST /api/projects body that lived
   // on garnet (with baseDir privilege check, linkedDirs validation,
   // template snapshot seeding, plugin snapshot resolution with default
   // scenario fallback) is intentionally dropped here. main moved project
@@ -2598,8 +2602,8 @@ export async function startServer({
   // simple project-create surface is wired through `registerProjectRoutes`
   // further down. Plugin-snapshot-resolution / default-scenario-fallback
   // from garnet need to be re-integrated into routes/project/index.ts as a
-  // follow-up — see reconcile decision log.
-  // (legacy POST /api/projects body deleted — see registerProjectRoutes below.)
+  // follow-up â€” see reconcile decision log.
+  // (legacy POST /api/projects body deleted â€” see registerProjectRoutes below.)
 
   const telemetry = registerTelemetryRoutes(app, {
     dataDir: RUNTIME_DATA_DIR,
@@ -2645,7 +2649,7 @@ export async function startServer({
   });
 
   // Interactive Terminal sessions (node-pty). In-memory, process-local, and
-  // killed on daemon shutdown — see shutdownDaemonRuns below.
+  // killed on daemon shutdown â€” see shutdownDaemonRuns below.
   const terminalService = createTerminalService();
 
   // Tracks runs whose finalized assistant message has already been forwarded
@@ -2702,7 +2706,7 @@ export async function startServer({
 
   // DNS-aware wrapper. The sync `validateBaseUrl` only inspects the literal
   // hostname string, so a public DNS name pointing at an internal address
-  // (`internal.example.com → 10.0.0.5`) still passes. We delegate to
+  // (`internal.example.com â†’ 10.0.0.5`) still passes. We delegate to
   // `validateBaseUrlResolved` here so every proxy and finalize handler runs
   // the same resolved-IP check before issuing the upstream request.
   const validateExternalApiBaseUrl = (baseUrl) => validateBaseUrlResolved(baseUrl);
@@ -2780,6 +2784,160 @@ export async function startServer({
     res.json({ created, totalProjects: all.length, allProjects: all });
   });
 
+  app.post('/api/pg-test-critique', async (_req, res) => {
+    const { pgInsertCritiqueRun, pgListCritiqueRuns, pgReconcileStaleRuns } = await import('./pg-db.js');
+    // Need a real project to satisfy the foreign key â€” reuse our earlier test project.
+    const testId = 'critique-test-' + Date.now();
+    const created = await pgInsertCritiqueRun({
+      id: testId,
+      projectId: 'test-1786354346442',
+      status: 'running',
+      protocolVersion: 1,
+    });
+    const all = await pgListCritiqueRuns('test-1786354346442');
+    const reconciled = await pgReconcileStaleRuns(0); // 0ms threshold â€” should immediately mark our 'running' row as stale
+    res.json({ created, totalForProject: all.length, reconciledCount: reconciled });
+  });
+
+  app.post('/api/pg-test-media', async (_req, res) => {
+    const { pgInsertMediaTask, pgListMediaTasksByProject, pgReconcileMediaTasksOnBoot } = await import('./pg-db.js');
+    const testId = 'media-test-' + Date.now();
+    const created = await pgInsertMediaTask({
+      id: testId,
+      projectId: 'test-1786354346442',
+      status: 'running',
+    });
+    const all = await pgListMediaTasksByProject('test-1786354346442');
+    const reconciled = await pgReconcileMediaTasksOnBoot({ terminalTtlMs: 0 });
+    res.json({ created, totalForProject: all.length, reconciled });
+  });
+
+  app.post('/api/pg-test-snapshot', async (_req, res) => {
+    const { pgCreateSnapshot, pgListSnapshotsForProject } = await import('./pg-db.js');
+    const testId = 'snapshot-test-' + Date.now();
+    const created = await pgCreateSnapshot({
+      id: testId,
+      projectId: 'test-1786354346442',
+      pluginId: 'test-plugin',
+      pluginVersion: '1.0.0',
+      manifestSourceDigest: 'abc123',
+      taskKind: 'design',
+      inputs: {},
+      resolvedContext: { items: [] },
+      capabilitiesGranted: [],
+      capabilitiesRequired: [],
+      assetsStaged: [],
+      connectorsRequired: [],
+      connectorsResolved: [],
+      mcpServers: [],
+      appliedAt: Date.now(),
+      expiresAt: null,
+    });
+    const all = await pgListSnapshotsForProject('test-1786354346442');
+    res.json({ created, totalForProject: all.length });
+  });
+
+  app.post('/api/pg-test-plugins-module', async (_req, res) => {
+    const pg = await import('./pg-db.js');
+    const results: Record<string, unknown> = {};
+
+    // 1. installed_plugins
+    const pluginId = 'test-plugin-' + Date.now();
+    await pg.pgUpsertInstalledPlugin({
+      id: pluginId, title: 'Test Plugin', version: '1.0.0', sourceKind: 'bundled',
+      source: 'test', trust: 'trusted', manifest: { name: 'test' }, fsPath: '/tmp/test',
+      installedAt: Date.now(), updatedAt: Date.now(),
+    });
+    results.installedPlugin = await pg.pgGetInstalledPlugin(pluginId);
+
+    // 2. plugin_marketplaces â€” just test list (no insert function was needed/found)
+    results.marketplaces = await pg.pgListMarketplaces();
+
+    // 3. applied_plugin_snapshots â€” already proven, quick recheck
+    const snapshotId = 'module-test-snapshot-' + Date.now();
+    const snapshot = await pg.pgCreateSnapshot({
+      id: snapshotId, projectId: 'test-1786354346442', pluginId: 'test-plugin',
+      pluginVersion: '1.0.0', manifestSourceDigest: 'abc', taskKind: 'design',
+      inputs: {}, resolvedContext: { items: [] }, capabilitiesGranted: [], capabilitiesRequired: [],
+      assetsStaged: [], connectorsRequired: [], connectorsResolved: [], mcpServers: [],
+      appliedAt: Date.now(), expiresAt: null,
+    });
+    results.snapshotCount = await pg.pgCountSnapshotsForProject('test-1786354346442');
+
+    // 4. run_devloop_iterations
+    await pg.pgInsertDevloopIteration({
+      id: 'devloop-' + Date.now(), runId: 'test-run-1', stageId: 'stage-1',
+      iteration: 1, endedAt: Date.now(),
+    });
+    results.devloopIterations = await pg.pgListIterationsForRun('test-run-1');
+
+    // 5. genui_surfaces
+    const surface = await pg.pgRequestSurface({
+      projectId: 'test-1786354346442', pluginSnapshotId: snapshotId,
+      surfaceId: 'test-surface', kind: 'form', persist: 'project',
+    });
+    results.surface = surface;
+    results.surfacesForProject = await pg.pgListSurfacesForProject('test-1786354346442');
+
+    // 6. skill_plugin_candidates
+    const candidate = await pg.pgInsertSkillPluginCandidate({
+      projectId: 'test-1786354346442', fingerprint: 'test-fingerprint-' + Date.now(),
+      title: 'Test Candidate', description: 'A test candidate', confidence: 0.9,
+      sourceRefs: [], provenance: { summary: 'test', detectedAt: Date.now() },
+    });
+    results.candidatesForProject = await pg.pgListSkillPluginCandidates('test-1786354346442');
+
+    res.json(results);
+  });
+
+  app.post('/api/pg-test-registry', async (_req, res) => {
+    const { pgUpsertRegistryEntry, pgGetRegistryEntry, pgListRegistryEntriesForBackend } = await import('./pg-db.js');
+    const backendId = 'test-backend';
+    const entryName = 'test-vendor/test-plugin-' + Date.now();
+    await pgUpsertRegistryEntry(backendId, {
+      name: entryName,
+      version: '1.0.0',
+      source: 'test-source',
+    } as any);
+    const fetched = await pgGetRegistryEntry(backendId, entryName);
+    const allForBackend = await pgListRegistryEntriesForBackend(backendId);
+    res.json({ fetched, totalForBackend: allForBackend.length });
+  });
+
+  app.post('/api/pg-test-library', async (_req, res) => {
+    const pg = await import('./pg-db.js');
+    const results: Record<string, unknown> = {};
+
+    // 1. library_assets
+    const assetId = 'asset-test-' + Date.now();
+    await pg.pgInsertLibraryAsset({
+      id: assetId, kind: 'image', storage: 'owned',
+      capturedAt: Date.now(), archivedDate: '2026-08-10',
+      contentHash: 'hash-' + Date.now(),
+    });
+    results.asset = await pg.pgGetLibraryAsset(assetId);
+
+    // 2. library_asset_sources
+    await pg.pgAddLibraryAssetSource({ assetId, sourceKind: 'project', projectId: 'test-1786354346442' });
+    results.sources = await pg.pgListLibraryAssetSources(assetId);
+
+    // 3. library_tasks
+    const taskId = 'task-test-' + Date.now();
+    await pg.pgInsertLibraryTask({ id: taskId, assetId, status: 'queued', startedAt: Date.now() });
+    results.task = await pg.pgGetLibraryTask(taskId);
+
+    // 4. library_tokens
+    await pg.pgInsertLibraryToken({
+      tokenHash: 'token-hash-' + Date.now(), label: 'Test Token',
+      extensionOrigin: 'test-origin', createdAt: Date.now(), lastUsedAt: Date.now(),
+    });
+    results.tokens = await pg.pgListLibraryTokens();
+
+    res.json(results);
+  });
+
+  /////////////////////////////////////////////////////////////////////////////////////////
+
   app.get('/api/ready', async (_req, res) => {
     const versionInfo = await readCurrentAppVersionInfo();
     const ready = !daemonShuttingDown;
@@ -2850,7 +3008,7 @@ export async function startServer({
   // Gate the diagnostics export behind requireLocalDaemonRequest so it stays
   // unreachable when daemon binds to a non-loopback address (Tailscale,
   // 0.0.0.0, etc.). The bundle contains daemon/web/desktop logs, host
-  // metadata, and crash reports — same threat tier as connector / live-
+  // metadata, and crash reports â€” same threat tier as connector / live-
   // artifact endpoints, which all use the same guard.
   app.get(
     DIAGNOSTICS_EXPORT_PATH,
@@ -3073,7 +3231,7 @@ export async function startServer({
     projectStore: projectStoreDeps,
     projectFiles: projectFileDeps,
   });
-  // OD Library — global asset registry (clipper ingest, grid, pairing, apply).
+  // OD Library â€” global asset registry (clipper ingest, grid, pairing, apply).
   registerLibraryRoutes(app, {
     db,
     http: httpDeps,
@@ -3087,7 +3245,7 @@ export async function startServer({
     figmaUpload.single('file')(req, res, async (err) => {
       if (err) return sendMulterError(res, err);
       try {
-        const project = getProject(db, req.params.id);
+        const project = await pgGetProject( req.params.id);
         if (!project) return sendApiError(res, 404, 'PROJECT_NOT_FOUND', 'project not found');
 
         const body = req.body && typeof req.body === 'object' ? req.body : {};
@@ -3265,7 +3423,7 @@ export async function startServer({
     auth: authDeps,
     http: httpDeps,
     paths: pathDeps,
-    projects: { getProject: (id: string) => getProject(db, id) },
+    projects: { getProject: (id: string) => pgGetProject(id) },
   });
   app.use('/artifacts', express.static(ARTIFACTS_DIR));
   app.use(
@@ -3381,7 +3539,7 @@ export async function startServer({
           marketplaceResolution = resolvePluginInMarketplaces(db, plugin.sourceMarketplaceEntryName);
           if (marketplaceResolution) source = marketplaceResolution.source;
         }
-        if (!source) return res.status(409).json({ error: { code: 'missing-source', message: `Plugin "${id}" has no recorded install source — cannot upgrade. Reinstall via 'od plugin install --source <...>' to set one.`, data: { id } } });
+        if (!source) return res.status(409).json({ error: { code: 'missing-source', message: `Plugin "${id}" has no recorded install source â€” cannot upgrade. Reinstall via 'od plugin install --source <...>' to set one.`, data: { id } } });
       } else {
         source = typeof body.source === 'string' ? body.source : '';
         if (!source) return res.status(400).json({ error: 'source is required' });
@@ -3443,11 +3601,11 @@ export async function startServer({
         const actionPlugin = getInstalledPlugin(db, actionPluginId);
         if (!actionPlugin) return res.status(409).json({ ok: false, code: 'share-action-plugin-missing', message: `The bundled action plugin "${actionPluginId}" is not installed. Restart the daemon so bundled plugins are registered.` });
         const now = Date.now(); const id = randomId(); const cid = randomId(); const sourceSlug = githubRepoNameFromPluginName(sourcePlugin.id); const stagedPath = `plugin-source/${sourceSlug}`; const prompt = renderPluginSharePrompt({ action, sourcePlugin, stagedPath }); const metadata = { kind: 'prototype' }; const projectRoot = await ensureProject(PROJECTS_DIR, id, metadata); await copyPluginFolderForProjectContext(sourcePlugin.fsPath, path.join(projectRoot, 'plugin-source', sourceSlug));
-        insertProject(db, { id, name: `${PLUGIN_SHARE_ACTION_LABELS[action]}: ${sourcePlugin.title || sourcePlugin.id}`, skillId: null, designSystemId: null, pendingPrompt: prompt, metadata, createdAt: now, updatedAt: now });
-        insertConversation(db, { id: cid, projectId: id, title: null, createdAt: now, updatedAt: now });
+        await pgInsertProject({ id, name: `${PLUGIN_SHARE_ACTION_LABELS[action]}: ${sourcePlugin.title || sourcePlugin.id}`, skillId: null, designSystemId: null, pendingPrompt: prompt, metadata, createdAt: now, updatedAt: now });
+        await pgInsertConversation({ id: cid, projectId: id, title: null, createdAt: now, updatedAt: now });
         const registry = await loadPluginRegistryView(); const connectorProbe = buildConnectorProbe(connectorService); const resolved = resolvePluginSnapshot({ db, body: { pluginId: actionPluginId, pluginInputs: { source_plugin_id: sourcePlugin.id, source_plugin_title: sourcePlugin.title || sourcePlugin.id, source_plugin_version: sourcePlugin.version, source_plugin_path: sourcePlugin.fsPath, plugin_context_path: stagedPath }, locale: typeof body.locale === 'string' ? body.locale : undefined }, projectId: id, conversationId: cid, registry, connectorProbe });
         if (resolved && !resolved.ok) return res.status(resolved.status).json(resolved.body);
-        const project = getProject(db, id); if (!project) return sendApiError(res, 500, 'INTERNAL_ERROR', 'created project could not be loaded');
+        const project = await pgGetProject( id); if (!project) return sendApiError(res, 500, 'INTERNAL_ERROR', 'created project could not be loaded');
         res.json({ ok: true, project, conversationId: cid, ...(resolved?.ok ? { appliedPluginSnapshotId: resolved.snapshotId } : {}), actionPluginId, sourcePluginId: sourcePlugin.id, stagedPath, prompt, message: `Created a ${PLUGIN_SHARE_ACTION_LABELS[action]} task for ${sourcePlugin.title || sourcePlugin.id}.` });
       } catch (err) { res.status(400).json({ ok: false, message: String(err?.message || err) }); }
     },
@@ -3472,26 +3630,26 @@ export async function startServer({
       try { const body = req.body && typeof req.body === 'object' ? req.body : {}; const target = body.target === 'od' || body.target === 'claude-plugin' || body.target === 'agent-skill' ? body.target : null; if (!target) return res.status(400).json({ error: 'target must be one of: od, claude-plugin, agent-skill' }); const outDir = typeof body.outDir === 'string' && body.outDir.length > 0 ? body.outDir : null; if (!outDir) return res.status(400).json({ error: 'outDir is required' }); const { exportPlugin, ExportError } = await import('./plugins/export.js'); try { const result = await exportPlugin({ db, target, outDir, ...(typeof body.snapshotId === 'string' ? { snapshotId: body.snapshotId } : {}), ...(typeof body.projectId === 'string' ? { projectId: body.projectId } : {}) }); res.json({ ok: true, ...result }); } catch (err) { if (err instanceof ExportError) return res.status(404).json({ error: err.message }); throw err; } } catch (err) { res.status(500).json({ error: String(err) }); }
     },
     handleProjectInstallFolder: async (req, res) => {
-      try { const project = getProject(db, req.params.id); if (!project) return sendApiError(res, 404, 'PROJECT_NOT_FOUND', 'project not found'); const body = req.body && typeof req.body === 'object' ? req.body : {}; const relativePath = normalizeProjectPluginFolderPath(body.path); const projectRoot = resolveProjectDir(PROJECTS_DIR, req.params.id, project.metadata); const folder = await resolveProjectChildDirectory(projectRoot, relativePath); const warnings = []; const log = []; let plugin = null; let message = 'Install finished.'; for await (const ev of installPlugin(db, { source: folder, roots: PLUGIN_REGISTRY_ROOTS })) { if (ev.message) log.push(ev.message); if (Array.isArray(ev.warnings)) warnings.splice(0, warnings.length, ...ev.warnings); if (ev.kind === 'success') { plugin = ev.plugin; message = `Installed ${ev.plugin.title}.`; break; } if (ev.kind === 'error') { message = ev.message; break; } } res.status(plugin ? 200 : 400).json({ ok: Boolean(plugin), plugin, warnings, message, log }); } catch (err) { const code = err && err.code; const status = code === 'ENOENT' || code === 'ENOTDIR' ? 404 : 400; sendApiError(res, status, status === 404 ? 'PLUGIN_FOLDER_NOT_FOUND' : 'BAD_REQUEST', String(err?.message || err)); }
+      try { const project = await pgGetProject( req.params.id); if (!project) return sendApiError(res, 404, 'PROJECT_NOT_FOUND', 'project not found'); const body = req.body && typeof req.body === 'object' ? req.body : {}; const relativePath = normalizeProjectPluginFolderPath(body.path); const projectRoot = resolveProjectDir(PROJECTS_DIR, req.params.id, project.metadata); const folder = await resolveProjectChildDirectory(projectRoot, relativePath); const warnings = []; const log = []; let plugin = null; let message = 'Install finished.'; for await (const ev of installPlugin(db, { source: folder, roots: PLUGIN_REGISTRY_ROOTS })) { if (ev.message) log.push(ev.message); if (Array.isArray(ev.warnings)) warnings.splice(0, warnings.length, ...ev.warnings); if (ev.kind === 'success') { plugin = ev.plugin; message = `Installed ${ev.plugin.title}.`; break; } if (ev.kind === 'error') { message = ev.message; break; } } res.status(plugin ? 200 : 400).json({ ok: Boolean(plugin), plugin, warnings, message, log }); } catch (err) { const code = err && err.code; const status = code === 'ENOENT' || code === 'ENOTDIR' ? 404 : 400; sendApiError(res, status, status === 404 ? 'PLUGIN_FOLDER_NOT_FOUND' : 'BAD_REQUEST', String(err?.message || err)); }
     },
     handleProjectPluginCli: async (req, res, action) => {
-      try { const project = getProject(db, req.params.id); if (!project) return sendApiError(res, 404, 'PROJECT_NOT_FOUND', 'project not found'); const body = req.body && typeof req.body === 'object' ? req.body : {}; const relativePath = normalizeProjectPluginFolderPath(body.path); const projectRoot = resolveProjectDir(PROJECTS_DIR, req.params.id, project.metadata); const folder = await resolveProjectChildDirectory(projectRoot, relativePath); const subcommand = action === 'publish-github' ? 'publish-repo' : 'open-design-pr'; const timeout = action === 'publish-github' ? 240_000 : 300_000; const result = await execCommandViaLoginShell(OD_NODE_BIN, [OD_BIN, 'plugin', subcommand, folder, '--json'], { timeout }); const payload = result.stdout ? JSON.parse(result.stdout) : null; if (!result.ok || !payload?.ok) return res.status(500).json({ ok: false, code: payload?.error?.label || (action === 'publish-github' ? 'publish-repo-failed' : 'open-design-pr-failed'), message: payload?.error?.stderr || payload?.error?.stdout || (action === 'publish-github' ? 'GitHub repo publish failed.' : 'Open Design PR creation failed.'), log: payload?.steps?.map((step) => step.stderr || step.stdout || step.command).filter(Boolean) ?? [result.stderr || result.stdout || `${subcommand} failed`] }); res.json({ ok: true, message: action === 'publish-github' ? (payload.repoUrl ? `Published plugin to ${payload.repoUrl}.` : 'Published plugin to GitHub.') : (payload.prUrl ? `Opened Open Design PR flow at ${payload.prUrl}.` : 'Opened Open Design PR flow.'), ...(payload.repoUrl ? { url: payload.repoUrl } : {}), ...(payload.prUrl ? { url: payload.prUrl } : {}), log: payload.steps?.map((step) => step.stderr || step.stdout || step.command).filter(Boolean) ?? [] }); } catch (err) { res.status(400).json({ ok: false, message: String(err?.message || err), log: [] }); }
+      try { const project = await pgGetProject( req.params.id); if (!project) return sendApiError(res, 404, 'PROJECT_NOT_FOUND', 'project not found'); const body = req.body && typeof req.body === 'object' ? req.body : {}; const relativePath = normalizeProjectPluginFolderPath(body.path); const projectRoot = resolveProjectDir(PROJECTS_DIR, req.params.id, project.metadata); const folder = await resolveProjectChildDirectory(projectRoot, relativePath); const subcommand = action === 'publish-github' ? 'publish-repo' : 'open-design-pr'; const timeout = action === 'publish-github' ? 240_000 : 300_000; const result = await execCommandViaLoginShell(OD_NODE_BIN, [OD_BIN, 'plugin', subcommand, folder, '--json'], { timeout }); const payload = result.stdout ? JSON.parse(result.stdout) : null; if (!result.ok || !payload?.ok) return res.status(500).json({ ok: false, code: payload?.error?.label || (action === 'publish-github' ? 'publish-repo-failed' : 'open-design-pr-failed'), message: payload?.error?.stderr || payload?.error?.stdout || (action === 'publish-github' ? 'GitHub repo publish failed.' : 'Open Design PR creation failed.'), log: payload?.steps?.map((step) => step.stderr || step.stdout || step.command).filter(Boolean) ?? [result.stderr || result.stdout || `${subcommand} failed`] }); res.json({ ok: true, message: action === 'publish-github' ? (payload.repoUrl ? `Published plugin to ${payload.repoUrl}.` : 'Published plugin to GitHub.') : (payload.prUrl ? `Opened Open Design PR flow at ${payload.prUrl}.` : 'Opened Open Design PR flow.'), ...(payload.repoUrl ? { url: payload.repoUrl } : {}), ...(payload.prUrl ? { url: payload.prUrl } : {}), log: payload.steps?.map((step) => step.stderr || step.stdout || step.command).filter(Boolean) ?? [] }); } catch (err) { res.status(400).json({ ok: false, message: String(err?.message || err), log: [] }); }
     },
     handleCandidateDraft: async (req, res) => {
       if (!isLocalSameOrigin(req, resolvedPort)) return res.status(403).json({ error: 'cross-origin request rejected' });
-      try { const project = getProject(db, req.params.id); if (!project) return sendApiError(res, 404, 'PROJECT_NOT_FOUND', 'project not found'); const projectRoot = resolveProjectDir(PROJECTS_DIR, req.params.id, project.metadata); const result = await generateSkillPluginDraft(db, projectRoot, req.params.id, req.params.candidateId); if (!result) return sendApiError(res, 404, 'NOT_FOUND', 'plugin candidate not found'); res.status(result.ok ? 200 : 422).json(result); } catch (err) { res.status(400).json({ ok: false, message: String(err?.message || err) }); }
+      try { const project = await pgGetProject( req.params.id); if (!project) return sendApiError(res, 404, 'PROJECT_NOT_FOUND', 'project not found'); const projectRoot = resolveProjectDir(PROJECTS_DIR, req.params.id, project.metadata); const result = await generateSkillPluginDraft(db, projectRoot, req.params.id, req.params.candidateId); if (!result) return sendApiError(res, 404, 'NOT_FOUND', 'plugin candidate not found'); res.status(result.ok ? 200 : 422).json(result); } catch (err) { res.status(400).json({ ok: false, message: String(err?.message || err) }); }
     },
     handleCandidateShareTask: async (req, res) => {
       if (!isLocalSameOrigin(req, resolvedPort)) return res.status(403).json({ error: 'cross-origin request rejected' });
-      try { const project = getProject(db, req.params.id); if (!project) return sendApiError(res, 404, 'PROJECT_NOT_FOUND', 'project not found'); const body = req.body && typeof req.body === 'object' ? req.body : {}; const action = body.action === 'publish-github' || body.action === 'contribute-open-design' ? body.action : null; if (!action) return sendApiError(res, 400, 'BAD_REQUEST', 'plugin share action is required'); const projectRoot = resolveProjectDir(PROJECTS_DIR, req.params.id, project.metadata); const draft = await generateSkillPluginDraft(db, projectRoot, req.params.id, req.params.candidateId); if (!draft) return sendApiError(res, 404, 'NOT_FOUND', 'plugin candidate not found'); if (!draft.validation.ok) return res.status(422).json({ ok: false, code: 'plugin-draft-invalid', message: 'Generated plugin draft is invalid.', draft }); const task = pluginShareTaskStore.createAndStart(req.params.id, { action, path: draft.draftPath }, draft.folder); res.status(202).json({ taskId: task.id, action, path: draft.draftPath, status: task.status, startedAt: task.startedAt, draft }); } catch (err) { res.status(400).json({ ok: false, message: String(err?.message || err) }); }
+      try { const project = await pgGetProject( req.params.id); if (!project) return sendApiError(res, 404, 'PROJECT_NOT_FOUND', 'project not found'); const body = req.body && typeof req.body === 'object' ? req.body : {}; const action = body.action === 'publish-github' || body.action === 'contribute-open-design' ? body.action : null; if (!action) return sendApiError(res, 400, 'BAD_REQUEST', 'plugin share action is required'); const projectRoot = resolveProjectDir(PROJECTS_DIR, req.params.id, project.metadata); const draft = await generateSkillPluginDraft(db, projectRoot, req.params.id, req.params.candidateId); if (!draft) return sendApiError(res, 404, 'NOT_FOUND', 'plugin candidate not found'); if (!draft.validation.ok) return res.status(422).json({ ok: false, code: 'plugin-draft-invalid', message: 'Generated plugin draft is invalid.', draft }); const task = pluginShareTaskStore.createAndStart(req.params.id, { action, path: draft.draftPath }, draft.folder); res.status(202).json({ taskId: task.id, action, path: draft.draftPath, status: task.status, startedAt: task.startedAt, draft }); } catch (err) { res.status(400).json({ ok: false, message: String(err?.message || err) }); }
     },
     handleProjectShareTask: async (req, res) => {
       if (!isLocalSameOrigin(req, resolvedPort)) return res.status(403).json({ error: 'cross-origin request rejected' });
-      try { const project = getProject(db, req.params.id); if (!project) return sendApiError(res, 404, 'PROJECT_NOT_FOUND', 'project not found'); const body = req.body && typeof req.body === 'object' ? req.body : {}; const action: PluginShareAction | null = body.action === 'publish-github' || body.action === 'contribute-open-design' ? body.action : null; if (!action) return sendApiError(res, 400, 'BAD_REQUEST', 'plugin share action is required'); const relativePath = normalizeProjectPluginFolderPath(body.path); const projectRoot = resolveProjectDir(PROJECTS_DIR, req.params.id, project.metadata); const folder = await resolveProjectChildDirectory(projectRoot, relativePath); const task = pluginShareTaskStore.createAndStart(req.params.id, { action, path: relativePath }, folder); res.status(202).json({ taskId: task.id, action, path: relativePath, status: task.status, startedAt: task.startedAt }); } catch (err) { const code = err && err.code; const status = code === 'ENOENT' || code === 'ENOTDIR' ? 404 : 400; sendApiError(res, status, status === 404 ? 'PLUGIN_FOLDER_NOT_FOUND' : 'BAD_REQUEST', String(err?.message || err)); }
+      try { const project = await pgGetProject( req.params.id); if (!project) return sendApiError(res, 404, 'PROJECT_NOT_FOUND', 'project not found'); const body = req.body && typeof req.body === 'object' ? req.body : {}; const action: PluginShareAction | null = body.action === 'publish-github' || body.action === 'contribute-open-design' ? body.action : null; if (!action) return sendApiError(res, 400, 'BAD_REQUEST', 'plugin share action is required'); const relativePath = normalizeProjectPluginFolderPath(body.path); const projectRoot = resolveProjectDir(PROJECTS_DIR, req.params.id, project.metadata); const folder = await resolveProjectChildDirectory(projectRoot, relativePath); const task = pluginShareTaskStore.createAndStart(req.params.id, { action, path: relativePath }, folder); res.status(202).json({ taskId: task.id, action, path: relativePath, status: task.status, startedAt: task.startedAt }); } catch (err) { const code = err && err.code; const status = code === 'ENOENT' || code === 'ENOTDIR' ? 404 : 400; sendApiError(res, status, status === 404 ? 'PLUGIN_FOLDER_NOT_FOUND' : 'BAD_REQUEST', String(err?.message || err)); }
     },
   };
 
-  // Plan §3.A1: shared helper used by every endpoint that has to resolve
+  // Plan Â§3.A1: shared helper used by every endpoint that has to resolve
   // plugin context against the live registry. Skills + design systems are
   // walked from disk; craft is empty in v1; atoms come from the
   // first-party catalog. Project-scoped overrides arrive in Phase 4.
@@ -3500,7 +3658,7 @@ export async function startServer({
       listAllSkills(),
       listAllDesignSystems(),
     ]);
-    // Spec §23.3.3: surface the bundled scenario plugins so apply()
+    // Spec Â§23.3.3: surface the bundled scenario plugins so apply()
     // can fall back to the matching scenario's pipeline when the
     // consumer plugin omits od.pipeline. Each scenario carries a
     // `taskKind` that picks the match.
@@ -3517,14 +3675,14 @@ export async function startServer({
   // Pure read off `installed_plugins`: rows whose source_kind='bundled'
   // AND od.kind='scenario' AND od.pipeline is non-empty become entries
   // the apply path can fall back to. Scenario plugins from third-party
-  // sources are intentionally NOT trusted as defaults — the bundled
+  // sources are intentionally NOT trusted as defaults â€” the bundled
   // boot walker (apps/daemon/src/plugins/bundled.ts) is the only writer
   // of source_kind='bundled', so this function never grants the
   // privilege to user-installed scenarios.
   //
-  // Plan §3.O1 / §C-stage of plugin-driven-flow-plan: more than one
+  // Plan Â§3.O1 / Â§C-stage of plugin-driven-flow-plan: more than one
   // bundled scenario may share a `taskKind` (e.g. `od-media-generation`
-  // also claims `new-generation` so the kind → scenario map can route
+  // also claims `new-generation` so the kind â†’ scenario map can route
   // image / video / audio projects to it). The pipeline-fallback
   // resolver expects ONE scenario per taskKind, so this function
   // dedupes and prefers the canonical id `od-<taskKind>` as the
@@ -3664,7 +3822,7 @@ export async function startServer({
     const cut = trimmed.slice(0, MAX_INSPIRATION_PROMPT_BODY_CHARS);
     const lastBreak = cut.lastIndexOf('\n');
     const bounded = lastBreak > MAX_INSPIRATION_PROMPT_BODY_CHARS / 2 ? cut.slice(0, lastBreak) : cut;
-    return `${bounded}\n\n… (truncated for prompt budget)`;
+    return `${bounded}\n\nâ€¦ (truncated for prompt budget)`;
   };
 
   const composeDaemonSystemPrompt = async ({
@@ -3686,7 +3844,7 @@ export async function startServer({
   }) => {
     const project =
       typeof projectId === 'string' && projectId
-        ? getProject(db, projectId)
+        ? await pgGetProject( projectId)
         : null;
     let appConfigForPrompt = null;
     try {
@@ -3735,7 +3893,7 @@ export async function startServer({
     // is the original page. Treating a project/app design system as
     // authoritative would overwrite the cloned site's palette/typography
     // with the user's brand, and universal craft rules would "improve"
-    // visual decisions the clone must preserve verbatim — so both prompt
+    // visual decisions the clone must preserve verbatim â€” so both prompt
     // blocks are skipped for these runs. Step 6 of the skill (replace with
     // the user's own content) is where brand application belongs.
     const isWebCloneRun = metadata?.intent === 'web-clone';
@@ -3758,7 +3916,7 @@ export async function startServer({
     };
 
     // Per-turn skills picked via the composer's @-mention popover. They
-    // never persist on the project — we just append their bodies after the
+    // never persist on the project â€” we just append their bodies after the
     // primary skill so the agent sees one combined block this turn.
     const effectiveCanonicalSkillId =
       typeof effectiveSkillId === 'string' && effectiveSkillId
@@ -3863,7 +4021,7 @@ export async function startServer({
           }
         }
         blocks.push(
-          `\n\n---\n\n## Composed skill — ${extra.name || id}\n\n${(extra.body || '').trim()}`,
+          `\n\n---\n\n## Composed skill â€” ${extra.name || id}\n\n${(extra.body || '').trim()}`,
         );
       }
       if (blocks.length > 0) {
@@ -3906,7 +4064,7 @@ export async function startServer({
             } else {
               // The plugin references a shared global skill by id
               // (`od.context.skills[{ ref: '<skill-id>' }]`) instead of
-              // shipping its own SKILL.md — resolve it from the global
+              // shipping its own SKILL.md â€” resolve it from the global
               // registry so the pinned plugin still gets the skill body AND
               // its companion dir staged into the project cwd (scripts, etc).
               // Lets many example plugins share one skill without each
@@ -3964,7 +4122,7 @@ export async function startServer({
     // memory body so the composer can gate the PRE intent-gateway brief and
     // the POST self-verify scorecard on the same config the settings panel
     // writes. Read failure falls through to undefined hooks, which the
-    // composer treats as on-by-default — matching the config's default-on
+    // composer treats as on-by-default â€” matching the config's default-on
     // semantics.
     let memoryHooks: { profile?: boolean; rewrite?: boolean; verify?: boolean } | undefined;
     try {
@@ -3988,7 +4146,7 @@ export async function startServer({
     let designSystemTitle;
     // Compiled (tokens.css + components manifest / components.html)
     // form of the active brand.
-    // Default-on as of PR-D — every chat that picks a brand with
+    // Default-on as of PR-D â€” every chat that picks a brand with
     // `tokens.css` + `components.html` siblings (today: `default` and
     // `kami`; every other brand falls through silently because the
     // files are absent) gets the structured token contract appended to
@@ -4025,7 +4183,7 @@ export async function startServer({
         const workspaceBody = await readDesignSystemWorkspaceTextFile(db, summary, 'DESIGN.md');
         const registryBody = await readAvailableDesignSystem(effectiveDesignSystemId);
         designSystemBody = (workspaceBody ?? registryBody) ?? undefined;
-        // Single seam: env gate + built-in→user-installed fallback chain
+        // Single seam: env gate + built-inâ†’user-installed fallback chain
         // live together inside `resolveDesignSystemAssets` so the whole
         // server-side asset-resolution path can be tested end-to-end
         // from real disk fixtures (see `tests/design-system-assets.test.ts`).
@@ -4061,7 +4219,7 @@ export async function startServer({
 
     // Additional inspiration systems (picker multi-select): resolve each id
     // through the same reader chain as the primary so the run prompt carries
-    // their actual DESIGN.md content, not just their names — a user-authored
+    // their actual DESIGN.md content, not just their names â€” a user-authored
     // `user:...` system otherwise contributes nothing the agent can honor.
     // Bounded: primary excluded, capped count, each body truncated.
     const inspirationDesignSystems = [];
@@ -4098,7 +4256,7 @@ export async function startServer({
     }
 
     const excludedCraft = new Set(designSystemCraftExemptions);
-    // Web-clone fidelity exemption — see `isWebCloneRun` above.
+    // Web-clone fidelity exemption â€” see `isWebCloneRun` above.
     const requestedCraft = isWebCloneRun
       ? []
       : Array.from(
@@ -4224,12 +4382,12 @@ export async function startServer({
       }
     }
 
-    // Plan §3.M2 / §3.V1 / spec §23.4 — render each stage's atoms[]
+    // Plan Â§3.M2 / Â§3.V1 / spec Â§23.4 â€” render each stage's atoms[]
     // into `## Active stage` blocks via the contracts helper when
     // the run carries a snapshot with a pipeline. Default is now ON
-    // (flipped in §3.V1 once the bundled SKILL.md fragments covered
+    // (flipped in Â§3.V1 once the bundled SKILL.md fragments covered
     // every Phase 6/7/8 atom); set OD_BUNDLED_ATOM_PROMPTS=0 to opt
-    // out (the runs that need pre-§3.V1 byte-equal prompts: snapshot
+    // out (the runs that need pre-Â§3.V1 byte-equal prompts: snapshot
     // replay against an older daemon, regression-bisects).
     let activeStageBlocks;
     const bundledAtomPromptsEnabled = process.env.OD_BUNDLED_ATOM_PROMPTS !== '0';
@@ -4259,7 +4417,7 @@ export async function startServer({
 
     // Hoisted verbatim out of the composeSystemPrompt() call so the exact same
     // object both composes the prompt and feeds section-level drift
-    // attribution — a second, hand-maintained copy of these inputs would drift
+    // attribution â€” a second, hand-maintained copy of these inputs would drift
     // from the real ones and mislabel the telemetry it exists to explain.
     const systemPromptInputs = {
       agentId,
@@ -4310,11 +4468,11 @@ export async function startServer({
       freeformDeckSignal,
       mediaHintSignal,
       platformHintSignal,
-      // VALIDATION DEFAULT — feat/system-prompt integration branch only.
+      // VALIDATION DEFAULT â€” feat/system-prompt integration branch only.
       // Slim is the default here so packaged beta builds exercise the
       // rewritten charter without env plumbing (the packaged sidecar env
       // allowlist does not forward OD_PROMPT_CORE); OD_PROMPT_CORE=classic
-      // restores the classic stack. main keeps classic as the default —
+      // restores the classic stack. main keeps classic as the default â€”
       // do NOT carry this flip into a PR against main.
       promptCoreVariant: process.env.OD_PROMPT_CORE === 'classic' ? undefined : 'slim',
     };
@@ -4350,7 +4508,7 @@ export async function startServer({
     };
   };
 
-  // Plan §3.I1 / §3.D / spec §10.1: fire the pipeline schedule on a
+  // Plan Â§3.I1 / Â§3.D / spec Â§10.1: fire the pipeline schedule on a
   // run's SSE stream. Synchronous first emit (the first
   // pipeline_stage_started event lands before the agent process
   // starts) + async tail. Stage D wires the atom-worker registry as
@@ -4491,12 +4649,13 @@ export async function startServer({
       run.designSystemId = designSystemId;
     const conversationSession =
       typeof conversationId === 'string' && conversationId
-        ? getConversation(db, conversationId)
+        ? await pgGetConversation( conversationId)
         : null;
     const runSessionMode =
       sessionMode === 'chat' || sessionMode === 'design' || sessionMode === 'plan'
         ? normalizeConversationSessionMode(sessionMode)
         : normalizeConversationSessionMode(conversationSession?.sessionMode);
+    console.log('[DEBUG agent-select]', { rawAgentId: agentId, model, hasByokProvider: Boolean(byokProvider) });
     const def = getAgentDef(agentId);
     if (!def)
       return design.runs.fail(
@@ -4506,12 +4665,34 @@ export async function startServer({
       );
     if (!def.bin)
       return design.runs.fail(run, 'AGENT_UNAVAILABLE', 'agent has no binary');
+    const konsoleOpenCodeProviderConfig: import('@open-design/contracts').ByokChatProviderConfig | null =
+      def.id === 'opencode' && run.konsoleToken
+        ? {
+            protocol: 'openai',
+            apiKey: run.konsoleToken,
+            baseUrl: `${process.env.SAFEAI_BASE_URL || 'https://api.konsole.one'}/v1`,
+            model: typeof model === 'string' ? model : undefined,
+          }
+        : null;
+    // TEMPORARY DEBUG — remove once confirmed working.
+    console.log('[DEBUG konsole-routing]', {
+      agentId: def.id,
+      hasKonsoleToken: Boolean(run.konsoleToken),
+      builtConfig: konsoleOpenCodeProviderConfig
+        ? { ...konsoleOpenCodeProviderConfig, apiKey: '[redacted]' }
+        : null,
+    });
     const byokOpenCodeProvider = def.id === 'byok-opencode'
       ? buildOpenCodeByokProviderConfig(
           byokProvider,
           typeof model === 'string' ? model : null,
         )
-      : null;
+      : def.id === 'opencode' && konsoleOpenCodeProviderConfig
+        ? buildOpenCodeByokProviderConfig(
+            konsoleOpenCodeProviderConfig,
+            typeof model === 'string' ? model : null,
+          )
+        : null;
     if (def.id === 'byok-opencode' && !byokOpenCodeProvider) {
       return design.runs.fail(
         run,
@@ -4532,8 +4713,8 @@ export async function startServer({
     // for invalid checked-in values. Anything else (a regression that
     // makes the helper throw on a valid value, an unrelated bug
     // introduced while touching this path) should bubble up to the
-    // outer chat-run starter — which surfaces it as
-    // `AGENT_EXECUTION_FAILED` — rather than being misreported as
+    // outer chat-run starter â€” which surfaces it as
+    // `AGENT_EXECUTION_FAILED` â€” rather than being misreported as
     // "the runtime def is bad" and burying the real failure.
     try {
       assertValidRuntimeDefInactivityTimeoutMs(def.inactivityTimeoutMs);
@@ -4565,12 +4746,12 @@ export async function startServer({
     if (run.cancelRequested || design.runs.isTerminal(run.status)) return;
     const runId = run.id;
 
-    // Auto-memory hook. Pulls explicit "remember:" / "我是 X" / "I prefer Y"
+    // Auto-memory hook. Pulls explicit "remember:" / "æˆ‘æ˜¯ X" / "I prefer Y"
     // markers out of the just-arrived user message and writes them as MD
     // files under <dataDir>/memory/. We await so the very next
     // composeSystemPrompt() call (a few lines below) re-reads memory from
     // disk and a marker inside this turn's message is reflected in this
-    // turn's prompt. Failures are swallowed — memory is best-effort and
+    // turn's prompt. Failures are swallowed â€” memory is best-effort and
     // must never block the agent run.
     if (
       (run.retryAttemptCount ?? 0) === 0 &&
@@ -4585,7 +4766,7 @@ export async function startServer({
     }
 
     // Resolve the project working directory (creating the folder if it
-    // doesn't exist yet). Without one we don't pass cwd to spawn — the
+    // doesn't exist yet). Without one we don't pass cwd to spawn â€” the
     // agent then runs in whatever inherited dir, which still lets API
     // mode work but loses file-tool addressability.
     // Project directory resolution lives in projects.ts so sandbox mode can
@@ -4595,7 +4776,7 @@ export async function startServer({
     let existingProjectFolders = [];
     if (typeof projectId === 'string' && projectId) {
       try {
-        const chatProject = getProject(db, projectId);
+        const chatProject = await pgGetProject( projectId);
         const chatMeta = chatProject?.metadata;
         // ensureProject/resolveProjectDir now resolve external baseDir folders
         // internally (and assertSandboxProjectRootAvailable rejects imported
@@ -4650,14 +4831,14 @@ export async function startServer({
     run.projectAttachmentPaths = safeAttachments;
 
     // Local code agents don't accept a separate "system" channel the way the
-    // Messages API does — we fold the skill + design-system prompt into the
+    // Messages API does â€” we fold the skill + design-system prompt into the
     // user message. The <artifact> wrapping instruction comes from
     // systemPrompt. We also stitch in the cwd hint so the agent knows
     // where its file tools should write, and the attachment list so it
     // doesn't have to guess what the user just dropped in.
     const projectRecord =
       typeof projectId === 'string' && projectId
-        ? getProject(db, projectId)
+        ? await pgGetProject( projectId)
         : null;
     const runContextPrompt = renderRunContextPrompt(context, projectRecord?.metadata);
     const linkedDirs = (() => {
@@ -4674,8 +4855,8 @@ export async function startServer({
         }`
       : '';
     const attachmentHint = formatProjectAttachmentHint(safeAttachments);
-    // Plan §3.A3 / spec §9: thread plugin context onto every tool token
-    // so the connector execute route can re-validate the §5.3
+    // Plan Â§3.A3 / spec Â§9: thread plugin context onto every tool token
+    // so the connector execute route can re-validate the Â§5.3
     // capability gate without re-reading the SQLite snapshot row.
     let pluginGrantContext = null;
     if (cwd && typeof projectId === 'string' && projectId && run?.appliedPluginSnapshotId) {
@@ -4705,11 +4886,11 @@ export async function startServer({
       toolTokenRegistry.revokeToken(toolTokenGrant.token, reason);
     };
     // The async startup phase below (compose prompt, prepare prompt file,
-    // probe models, …) has many awaits and no blanket try/finally; an
+    // probe models, â€¦) has many awaits and no blanket try/finally; an
     // exception there finalizes the run via runs.fail() without running the
     // per-attempt cleanup wired to the child lifecycle. Register the grant +
-    // sink release on the run's terminal chokepoint so any exit path — startup
-    // throw included — revokes the capability token instead of leaking it for
+    // sink release on the run's terminal chokepoint so any exit path â€” startup
+    // throw included â€” revokes the capability token instead of leaking it for
     // the token TTL. Idempotent with the explicit pre-spawn/child-close cleanup.
     if (toolTokenGrant) {
       run.onFinalize = () => {
@@ -4726,8 +4907,8 @@ export async function startServer({
     // system prompt can warn the model away from Claude Code's synthetic
     // `*_authenticate` / `*_complete_authentication` tools for any
     // server the daemon already holds a valid Bearer for. We re-use both
-    // values further down at .mcp.json write time — see the spawn block
-    // below — instead of re-reading.
+    // values further down at .mcp.json write time â€” see the spawn block
+    // below â€” instead of re-reading.
     let externalMcpConfig = { servers: [] };
     if (!SANDBOX_RUNTIME.enabled) {
       try {
@@ -4757,7 +4938,7 @@ export async function startServer({
         for (const [serverId, tok] of Object.entries(stored)) {
           if (!persistedTokenServerIds.has(serverId)) continue;
           // Default to the persisted access token; null it out if expired so
-          // we never inject a stale `Authorization: Bearer …` header. The
+          // we never inject a stale `Authorization: Bearer â€¦` header. The
           // model treats a server with a Bearer pinned as connected and
           // discourages re-auth, which is the worst possible UX when the
           // token is going to 401 every call.
@@ -4784,7 +4965,7 @@ export async function startServer({
             console.warn(
               '[mcp-oauth] skipping expired token for',
               serverId,
-              '— reconnect required',
+              'â€” reconnect required',
             );
           }
         }
@@ -4802,7 +4983,7 @@ export async function startServer({
     // Intent signals gate stable-region prompt blocks, so every flip changes
     // stableInstructionFingerprint and re-sends the whole stable block on
     // resume. Two rules keep flips down to genuine activations only:
-    //   1. Scan user-authored text only — for transcript-resending agents
+    //   1. Scan user-authored text only â€” for transcript-resending agents
     //      `message` embeds prior ASSISTANT turns, whose copy (the turn-1
     //      discovery form's own options, delivery summaries) must never flip
     //      a signal the user did not express.
@@ -4848,7 +5029,7 @@ export async function startServer({
         sessionMode: runSessionMode,
         mediaExecution: run?.mediaExecution,
         byokMediaDefaults,
-        // Plan §3.M2 / §3.V1 — forward the run's snapshot id so the
+        // Plan Â§3.M2 / Â§3.V1 â€” forward the run's snapshot id so the
         // prompt composer can splice in `## Active stage` blocks.
         // Default ON; set OD_BUNDLED_ATOM_PROMPTS=0 to opt out.
         appliedPluginSnapshotId: run?.appliedPluginSnapshotId ?? null,
@@ -4872,10 +5053,10 @@ export async function startServer({
     // (2/3) so the agent can pick whichever works.
     //
     //   1. CWD-relative copy. Stage every active/composed skill into
-    //      `<cwd>/.od-skills/<folder>/` so any agent CLI — not just the
-    //      ones that honour `--add-dir` — can reach those files via a
+    //      `<cwd>/.od-skills/<folder>/` so any agent CLI â€” not just the
+    //      ones that honour `--add-dir` â€” can reach those files via a
     //      path inside its working directory. We copy (not symlink) so
-    //      each staged directory is a true write barrier — agents cannot
+    //      each staged directory is a true write barrier â€” agents cannot
     //      mutate the shipped repo resource through their cwd.
     //   2. `--add-dir` allowlist. For non-Codex agents, pass `SKILLS_DIR`
     //      and `DESIGN_SYSTEMS_DIR` so the absolute fallback path in the
@@ -4885,7 +5066,7 @@ export async function startServer({
     //      `${CODEX_HOME:-$HOME/.codex}/generated_images` output folder
     //      for allowlisted gpt-image image projects.
     //   3. PROJECT_ROOT cwd. When `cwd` is null, the agent runs with
-    //      `cwd: PROJECT_ROOT` — there the absolute path is already an
+    //      `cwd: PROJECT_ROOT` â€” there the absolute path is already an
     //      in-cwd path, so neither (1) nor (2) is required for it to
     //      resolve.
     //
@@ -4910,8 +5091,8 @@ export async function startServer({
     }
     // Resolve the agent's effective working directory once and use it
     // everywhere the agent could read it (buildArgs runtimeContext, spawn
-    // cwd, ACP session new). Falling back to PROJECT_ROOT — rather than
-    // letting `spawn` inherit the daemon process cwd — is what makes the
+    // cwd, ACP session new). Falling back to PROJECT_ROOT â€” rather than
+    // letting `spawn` inherit the daemon process cwd â€” is what makes the
     // absolute-path fallback in the skill preamble actually in-cwd for
     // no-project runs (packaged daemons / service launches do not start
     // their working directory from the workspace root).
@@ -4920,7 +5101,7 @@ export async function startServer({
     // run-finished handler can diff against them and report `artifact_count`
     // for ANY agent (not just claude_code). Only for real project runs: a
     // null `cwd` means a no-project run rooted at PROJECT_ROOT, whose churn is
-    // not the user's artifacts — those fall back to the tool-stream count.
+    // not the user's artifacts â€” those fall back to the tool-stream count.
     if (run?.id && cwd) {
       try {
         runArtifactBaselines.remember(run.id, cwd, snapshotProjectArtifacts(cwd));
@@ -5212,7 +5393,7 @@ export async function startServer({
     // prompt = design system / skills / memory) is identical across turns of
     // a conversation in the common case. A resumed Claude session already
     // holds it, so on resume turns we skip it unless it changed since the
-    // session was seeded — keyed by a hash stored on agent_sessions. Create
+    // session was seeded â€” keyed by a hash stored on agent_sessions. Create
     // turns and changed-hash turns send the full block (byte-identical to the
     // previous behavior); non-resume agents have isResuming === false and so
     // always send the full block.
@@ -5222,7 +5403,7 @@ export async function startServer({
     const currentStableHash = hashStableInstructions(stableInstructionFingerprint);
     // Per-section digests of the SAME inputs the fingerprint is built from, so a
     // drift event can name which one moved. `currentStableHash` above stays the
-    // sole re-send decider — these only label a decision already made.
+    // sole re-send decider â€” these only label a decision already made.
     const currentStableSections = computeStableSectionHashes({
       ...(stableSectionInputs ?? {}),
       runtimeToolPrompt,
@@ -5285,7 +5466,7 @@ export async function startServer({
     // real answer. Closing every Instructions block with an explicit
     // "do not echo" line cuts the regression in practice without changing
     // the turn-shape every agent CLI expects (user message carrying both
-    // instructions and request) — see server.ts:9920 composer notes.
+    // instructions and request) â€” see server.ts:9920 composer notes.
     const ECHO_GUARD =
       '\n\n(Do not quote, restate, or echo the # Instructions block above in your reply. Begin your response with the answer to the # User request below.)';
     const formAnswerMatch = FORM_ANSWERS_HEADER_RE.exec(
@@ -5392,7 +5573,7 @@ export async function startServer({
     // every agent family contributes its actual reply, and none leak raw
     // transport frames (system:init, stream_event, hooks). Kept separate from
     // `visibleAssistantText` so the filesystem empty-output guard that reads
-    // that variable keeps its text_delta-only semantics. Bounded — the
+    // that variable keeps its text_delta-only semantics. Bounded â€” the
     // extractor only needs the head of the reply.
     const MEMORY_REPLY_CAP = 32 * 1024;
     let memoryReplyText = '';
@@ -5501,7 +5682,7 @@ export async function startServer({
       // to child.stdout / child.stderr / child.stdin across the run
       // lifecycle (line ~12890..~13500+ in this file). Those listeners hold
       // the Stream objects alive, and the Stream objects own the read side
-      // of the OS pipes — so dropping the child reference via
+      // of the OS pipes â€” so dropping the child reference via
       // `run.child = null` without destroying the streams leaks the pipe
       // file descriptors. After a few hundred retries the daemon
       // accumulates 10k+ FDs and posix_spawn returns EBADF.
@@ -5519,7 +5700,7 @@ export async function startServer({
     };
     // Synchronously detach the failed attempt: kill the old child and move the
     // run back to `queued` *now*, even when the re-spawn is delayed by backoff.
-    // This must not be deferred — leaving the old child alive during the backoff
+    // This must not be deferred â€” leaving the old child alive during the backoff
     // window lets a follow-on signal (e.g. the inactivity watchdog's SIGTERM)
     // drive a second close-handler pass that finalizes the run as failed before
     // the retry ever spawns.
@@ -5529,13 +5710,13 @@ export async function startServer({
       const priorChild = run.child;
       const priorProcessGroupId = run.processGroupId;
       // Release the previous child's stdio streams before letting the
-      // reference drop — see destroyChildStdio for rationale.
+      // reference drop â€” see destroyChildStdio for rationale.
       destroyChildStdio(priorChild);
       // Disband the WHOLE process group of the failed attempt, not just the
       // direct child. A same-run retry that only SIGTERMs run.child leaves the
       // CLI's spawned descendants (MCP servers, tool subprocesses) orphaned
       // (re-parented to PID 1), accumulating one leaked group per retry. Reap by
-      // the CAPTURED pgid — the SIGKILL escalation is bound to it, so it can
+      // the CAPTURED pgid â€” the SIGKILL escalation is bound to it, so it can
       // never hit the next attempt's group (the cross-generation kill fixed in
       // #5202). On win32 / no pgid, fall back to signalling the direct child.
       const reaped = design.runs.reapProcessGroup(priorProcessGroupId);
@@ -5742,7 +5923,7 @@ export async function startServer({
       // something concrete to pick up. We deliberately EXCLUDE
       // `userVisibleOutputSeen`: it flips true on the first streamed text
       // delta, but a single-turn drop can stream a few tokens with
-      // `output_tokens == 0` and never commit a text block — resuming that
+      // `output_tokens == 0` and never commit a text block â€” resuming that
       // continues from the prior user turn (nothing to pick up), which is
       // exactly the "resume something with nothing to continue" case this
       // feature is meant to avoid. A text-only turn that is cut therefore stays
@@ -5781,7 +5962,7 @@ export async function startServer({
       // errorCode UI. Mirrors what statusBody / the SSE `end` frame carry live.
       if (result === 'failed') persistRunFailureClassification(db, run);
       if (resumableFailure) {
-        upsertAgentSession(db, {
+        pgUpsertAgentSession({
           conversationId: run.conversationId,
           agentId: def.id,
           sessionId: liveSessionId,
@@ -5790,7 +5971,7 @@ export async function startServer({
           model: safeModel ?? null,
           cwd: effectiveCwd,
           lastMessageId: run.assistantMessageId ?? null,
-        });
+        }).catch((err) => console.warn('[agent-session] persist failed', err));
         run.nativeSessionRecovery = markNativeSessionCaptured({
           previous: run.nativeSessionRecovery,
           agentId: def.id,
@@ -5825,20 +6006,20 @@ export async function startServer({
       argsPrefix: [OD_BIN],
     });
 
-    // External MCP servers configured by the user in Settings → External MCP.
+    // External MCP servers configured by the user in Settings â†’ External MCP.
     // Open Design relays them to the agent so the model can call those tools.
     // Two delivery shapes today:
     //   - Claude Code: write a `.mcp.json` into the project cwd. Claude Code
     //     auto-loads that file at spawn (same format the CLI accepts via
     //     `claude mcp add` + Claude Desktop's config). Fire-and-forget; we
     //     deliberately do NOT block spawn on a write failure since the agent
-    //     can still run without external tools — log a warning and continue.
+    //     can still run without external tools â€” log a warning and continue.
     //   - ACP agents (Hermes/Kimi): merge stdio entries into the existing
     //     `mcpServers` array; SSE/HTTP entries are skipped because ACP's
     //     stdio-only descriptor can't represent them yet.
     // Other agents (Codex, Gemini, OpenCode, Cursor, Qwen, Qoder, Copilot,
     // Pi, DeepSeek) inherit the user's per-CLI MCP config from their own
-    // home dir for now — a future change can grow this list.
+    // home dir for now â€” a future change can grow this list.
     //
     // The MCP config + OAuth tokens were resolved earlier (above
     // composeDaemonSystemPrompt) so the system prompt could mention any
@@ -5849,7 +6030,7 @@ export async function startServer({
     // Claude Code: write `.mcp.json` to the daemon-managed project cwd before
     // spawn so Claude Code auto-loads the user's external MCP servers. Strict
     // gating is essential here:
-    //   - cwd must be set (no project → no `.mcp.json` write).
+    //   - cwd must be set (no project â†’ no `.mcp.json` write).
     //   - cwd must live UNDER PROJECTS_DIR. We never write to a git-linked
     //     baseDir (= the user's own repo), since that would silently overwrite
     //     a hand-crafted .mcp.json the user already keeps in their source tree.
@@ -5860,7 +6041,7 @@ export async function startServer({
     // id / stream-format checks. The three branches are functionally
     // equivalent to the previous shape (claude/acp), with the OpenCode
     // env-content branch added to fix #2142. Runtimes that leave the field
-    // undefined fall through unchanged — the settings UI surfaces an
+    // undefined fall through unchanged â€” the settings UI surfaces an
     // explicit "external MCP is not forwarded to <agent>" banner for them
     // so the previous silent-failure UX is gone.
     if (
@@ -5916,7 +6097,7 @@ export async function startServer({
     // .json` (per OpenCode's documented config layering), so adding a
     // server here does not erase whatever the user already has in their
     // global config. We deliberately leave the env unset when no servers
-    // are enabled — overwriting with `{}` would wipe the user's saved
+    // are enabled â€” overwriting with `{}` would wipe the user's saved
     // mcp section for this single invocation, which is exactly the kind
     // of surprise the previous silent-failure UX taught us to avoid.
     let opencodeConfigContent: string | null = null;
@@ -5943,7 +6124,7 @@ export async function startServer({
     }
 
     // Pre-flight the composed prompt against any argv-byte budget the
-    // adapter declared (only DeepSeek TUI today — its CLI doesn't accept
+    // adapter declared (only DeepSeek TUI today â€” its CLI doesn't accept
     // a `-` stdin sentinel, so the prompt has to ride argv). Doing this
     // before bin resolution means the test harness pins the guard
     // independently of whether the adapter binary happens to be on PATH
@@ -6019,9 +6200,9 @@ export async function startServer({
       // `preset`/`--version` calls need neither), takes up to ~10s, and only
       // retries a narrow set of network errors. Running it blocking on every
       // turn turned any transient gateway/timeout/HOME hiccup into a hard
-      // "AMR model … is not available from Vela" — even for a logged-in user
+      // "AMR model â€¦ is not available from Vela" â€” even for a logged-in user
       // who already picked a real model the picker surfaced from the preset
-      // seed. Under CorpLink/飞连 the call routinely exceeded the timeout, so
+      // seed. Under CorpLink/é£žè¿ž the call routinely exceeded the timeout, so
       // AMR became unusable in packaged nightlies. Reusing the cache keeps that
       // blocking probe off the per-run hot path and degrades to preset instead
       // of fail-closing; vela's own `session/set_model` remains the final gate.
@@ -6121,7 +6302,7 @@ export async function startServer({
     // to resume upstream session state on follow-up turns. The query
     // matches any persisted assistant message in the same conversation
     // EXCEPT the placeholder row this run just inserted (it's still
-    // `pending` and has no body — counting it as prior would always
+    // `pending` and has no body â€” counting it as prior would always
     // force `-c` on the very first turn). Adapters that don't consume
     // this field ignore it.
     const hasPriorAssistantTurn = run.conversationId
@@ -6140,7 +6321,7 @@ export async function startServer({
       : false;
 
     // Antigravity's `agy` is silent on stdout/stderr in print mode for
-    // both auth-missing and quota-exhausted failures — the actual
+    // both auth-missing and quota-exhausted failures â€” the actual
     // RESOURCE_EXHAUSTED / "not logged in" payload only surfaces in
     // its `--log-file`. We allocate a per-run temp path, pipe agy's
     // log to it via buildArgs, then read it in the empty-output guard
@@ -6158,17 +6339,17 @@ export async function startServer({
     // Codex CLI parses config.toml before processing any -c overrides. An
     // invalid `service_tier` value (the Codex app has written "priority",
     // "default", and other values the CLI rejects) causes an immediate parse
-    // error and exit-1 before any work starts. Normalize it in-place — any
+    // error and exit-1 before any work starts. Normalize it in-place â€” any
     // value outside {fast,flex} has its line removed so the CLI uses its
-    // built-in default — so the launch succeeds. Errors are silently swallowed
-    // — a missing or read-only config.toml is fine, and the Codex CLI still
+    // built-in default â€” so the launch succeeds. Errors are silently swallowed
+    // â€” a missing or read-only config.toml is fine, and the Codex CLI still
     // surfaces the original error if the write fails. See issue #4276 / #3408.
     if (def.id === 'codex') {
       const { normalizeCodexConfigFile } = await import('./codex-config-normalize.js');
       // Route through spawnEnvForAgent so resolveCodexConfigPath sees the same
       // fully-expanded CODEX_HOME the Codex child process will see. In
       // particular, spawnEnvForAgent calls expandConfiguredEnv which expands
-      // `~/` / `~\` prefixes — a user-configured CODEX_HOME="~/.codex-alt"
+      // `~/` / `~\` prefixes â€” a user-configured CODEX_HOME="~/.codex-alt"
       // would otherwise resolve to the literal path "~/.codex-alt/config.toml"
       // in the normalizer while the child resolves it to the absolute path,
       // leaving the real config untouched. Mirrors the diagnostics-export.ts
@@ -6294,7 +6475,7 @@ export async function startServer({
     // raw composed prompt; on Windows an npm-installed adapter resolves
     // to e.g. `deepseek.cmd`, the spawn path goes through `cmd.exe /d /s
     // /c "<inner>"`, and `quoteForWindowsCmdShim` doubles every embedded
-    // `"` plus wraps any whitespace/special-char arg in outer quotes —
+    // `"` plus wraps any whitespace/special-char arg in outer quotes â€”
     // so a quote-heavy prompt that fit under `maxPromptArgBytes` can
     // still expand past CreateProcess's 32_767-char cap. Fail fast with
     // the same `AGENT_PROMPT_TOO_LARGE` shape so the SSE error path
@@ -6346,13 +6527,13 @@ export async function startServer({
       return design.runs.finish(run, 'failed', 1, null);
     }
 
-    let persistDeliveredAgentSessionState = () => {};
+    let persistDeliveredAgentSessionState: () => void | Promise<void> = () => {};
     if (def.resumesSessionViaCli === true && run.conversationId) {
       let persisted = false;
-      persistDeliveredAgentSessionState = () => {
+      persistDeliveredAgentSessionState = async () => {
         if (persisted) return;
         persisted = true;
-        if (!getConversation(db, run.conversationId)) {
+        if (!(await pgGetConversation(run.conversationId))) {
           console.warn(
             '[sessions] skipped delivered session persistence because the conversation is not persisted',
           );
@@ -6362,13 +6543,13 @@ export async function startServer({
         // session id the CLI minted and reported on the stream; specify-style
         // adapters store the daemon-minted id they passed to the CLI. A
         // capture-style run that never reported an id (CLI died before
-        // `thread.started`) leaves nothing to resume — correct, the next turn
+        // `thread.started`) leaves nothing to resume â€” correct, the next turn
         // starts fresh and re-seeds the transcript.
         const createTurnSessionId = agentCapturesSessionId
           ? capturedSessionId
           : agentResumeCtx.newSessionId;
         if (!agentResumeCtx.isResuming && createTurnSessionId) {
-          upsertAgentSession(db, {
+          pgUpsertAgentSession({
             conversationId: run.conversationId,
             agentId: def.id,
             sessionId: createTurnSessionId,
@@ -6377,7 +6558,7 @@ export async function startServer({
             model: safeModel ?? null,
             cwd: effectiveCwd,
             lastMessageId: run.assistantMessageId ?? null,
-          });
+          }).catch((err) => console.warn('[agent-session] persist failed', err));
           if (!agentCapturesSessionId) {
             run.nativeSessionRecovery = markNativeSessionCaptured({
               previous: run.nativeSessionRecovery,
@@ -6395,7 +6576,7 @@ export async function startServer({
           // new max position (otherwise the next turn sees `cursor + 4` and
           // falsely reseeds). model/cwd are unchanged (they matched on resume);
           // refresh the stable hash to what the session now holds.
-          upsertAgentSession(db, {
+          pgUpsertAgentSession({
             conversationId: run.conversationId,
             agentId: def.id,
             sessionId: agentResumeCtx.resumeSessionId,
@@ -6404,7 +6585,7 @@ export async function startServer({
             model: safeModel ?? null,
             cwd: effectiveCwd,
             lastMessageId: run.assistantMessageId ?? null,
-          });
+          }).catch((err) => console.warn('[agent-session] persist failed', err));
           if (!agentCapturesSessionId) {
             run.nativeSessionRecovery = markNativeSessionCaptured({
               previous: run.nativeSessionRecovery,
@@ -6447,7 +6628,7 @@ export async function startServer({
     // as `succeeded` in the close handler. A later unrelated SIGTERM /
     // SIGKILL (external `kill`, OOM, container shutdown) must keep its
     // existing `failed` classification even when `artifactRegistered`
-    // is true — those signals don't mean the agent finished cleanly,
+    // is true â€” those signals don't mean the agent finished cleanly,
     // they just terminated the process. Set strictly inside
     // `failForInactivity`'s quiet-period branch.
     let artifactQuietShutdownRequested = false;
@@ -6501,7 +6682,7 @@ export async function startServer({
       // Capture THIS attempt's child and its process group. A same-run retry
       // can swap `run.child` to a fresh child within the grace window; these
       // timers must escalate the stalled child they were scheduled for, never
-      // whatever now occupies `run.child` — otherwise the healthy retry gets
+      // whatever now occupies `run.child` â€” otherwise the healthy retry gets
       // killed and this stalled child is left unreaped. See runs.ts
       // `signalChildProcess`.
       const targetChild = child;
@@ -6524,13 +6705,13 @@ export async function startServer({
         // open stdin) or wedged in post-write reasoning that never
         // emits stdout. Either way, finishing the run via the normal
         // child-exit path (status decision in child.on('close') below)
-        // is safer than tearing it down with a failure banner — the
+        // is safer than tearing it down with a failure banner â€” the
         // tool token, cancel state, and exit-code classification stay
         // owned by the existing lifecycle. SIGTERM the child and let
         // the close handler classify the run as succeeded (via the
         // artifactQuietShutdown branch). Mark this termination as
         // daemon-initiated so an unrelated later signal (external
-        // kill, OOM) is NOT silently reclassified to `succeeded` —
+        // kill, OOM) is NOT silently reclassified to `succeeded` â€”
         // only signals from this watchdog branch should be.
         artifactQuietShutdownRequested = true;
         if (acpSession?.abort) {
@@ -6542,7 +6723,7 @@ export async function startServer({
       }
       // OpenCode retries a 429 usage-limit silently and emits nothing on
       // stdout/stderr, so the watchdog is the first signal we get. The real
-      // reason is recorded only in OpenCode's own session log — recover it
+      // reason is recorded only in OpenCode's own session log â€” recover it
       // and surface it HERE, before finish() tears down the live SSE
       // clients, so a viewer sees "usage limit reached" instead of the
       // generic stall message. Bound to this run via `since` so a stale or
@@ -6576,7 +6757,7 @@ export async function startServer({
       // permits the same-run retry when no output/tools/artifacts were seen.
       // Route through the shared finalizer (after surfacing stallPayload) so
       // the watchdog path gets the same run_retry_attempted/run_retry_finished
-      // telemetry as child close/error — not a bare terminal failure.
+      // telemetry as child close/error â€” not a bare terminal failure.
       const retried = finishWithRetryDecision('failed', 1, null);
       if (retried) {
         watchdogRetryRestarted = true;
@@ -6611,7 +6792,7 @@ export async function startServer({
       // before the new ceiling takes effect. Call unconditionally:
       // an earlier `if (inactivityTimer)` gate left the run in limbo
       // when `OD_CHAT_RUN_INACTIVITY_TIMEOUT_MS=0` but
-      // `OD_CHAT_RUN_ARTIFACT_QUIET_PERIOD_MS>0` — noteAgentActivity()
+      // `OD_CHAT_RUN_ARTIFACT_QUIET_PERIOD_MS>0` â€” noteAgentActivity()
       // had returned early at run start (pre-artifact delay = 0,
       // no timer set), so the guard then skipped the re-arm and the
       // newly-positive quiet-period delay never armed a timer at all.
@@ -6636,7 +6817,7 @@ export async function startServer({
     }
     // If detection can't find the binary, surface a friendly SSE error
     // pointing at /api/agents instead of silently falling back to
-    // spawn(def.bin) — that fallback re-introduces the exact ENOENT symptom
+    // spawn(def.bin) â€” that fallback re-introduces the exact ENOENT symptom
     // from issue #10.
     if (!resolvedBin || !agentLaunch.launchPath) {
       cleanupPromptFile();
@@ -6752,7 +6933,7 @@ export async function startServer({
         // OpenCode external-MCP injection (issue #2142). Layered AFTER
         // spawnEnvForAgent / odMediaEnv / configuredAgentEnv so the
         // daemon-built MCP config wins over a stale value the user
-        // might have exported in their shell — that would let an
+        // might have exported in their shell â€” that would let an
         // outdated content string suppress the user's freshly-saved
         // MCP servers, which is exactly the bug we are fixing.
         // `opencodeConfigContent === null` means "no enabled servers";
@@ -6793,7 +6974,7 @@ export async function startServer({
       // --log-file confirms the chosen model was propagated to the
       // backend (the upstream signal that settings.json was read).
       // The watcher's `false` return (timeout) deliberately does NOT
-      // release — looper review at 263fd2fe7 flagged that releasing
+      // release â€” looper review at 263fd2fe7 flagged that releasing
       // on timeout reopens the slow-cold-start race: a >15s agy
       // startup that hadn't yet read settings.json would let run B
       // rewrite the file and run A would then read run B's model.
@@ -6842,13 +7023,13 @@ export async function startServer({
       if (def.promptViaStdin && child.stdin && def.streamFormat !== 'pi-rpc') {
         // EPIPE from a fast-exiting CLI (bad auth, missing model, exit on
         // launch) would otherwise surface as an unhandled stream error and
-        // crash the daemon. Swallow it — the regular exit/close handlers
+        // crash the daemon. Swallow it â€” the regular exit/close handlers
         // below already route the underlying failure to SSE via stderr.
         child.stdin.on('error', (err) => {
           // EPIPE = Unix broken-pipe when child closes its stdin read end
           // early. 'write EOF' (err.code 'EOF') = Windows equivalent of
           // the same condition via UV_EOF. Both mean the child exited before
-          // reading stdin — the process exit/close handlers already route
+          // reading stdin â€” the process exit/close handlers already route
           // the underlying failure to SSE via stderr, so swallow these here.
           if (err.code !== 'EPIPE' && err.code !== 'EOF' && err.message !== 'write EOF') {
             send(
@@ -6888,14 +7069,14 @@ export async function startServer({
     // Hand the extractor the guarded, rendered reply (`memoryReplyText`, fed
     // through `send()` from either the `agent` text_delta or the `stdout`
     // channel), NOT the child's raw stdout. For stream-json agents (Claude Code)
-    // raw stdout is JSONL transport — system:init, stream_event thinking deltas,
-    // hook_started/hook_response frames — none of which is the reply; mining it
+    // raw stdout is JSONL transport â€” system:init, stream_event thinking deltas,
+    // hook_started/hook_response frames â€” none of which is the reply; mining it
     // produced empty extractions that, near-identical across a build's re-fires,
     // caused the same turn to be re-analyzed dozens of times.
     child.on('close', () => {
       const userMsg = typeof message === 'string' ? message : '';
       // Forward the chat agent id so memory-llm.pickProvider can
-      // constrain its auto-pick to the chat protocol's family — keeps
+      // constrain its auto-pick to the chat protocol's family â€” keeps
       // a Claude Code (anthropic) chat from triggering OpenAI/gpt-4o-
       // mini extraction in the background just because the user has
       // an OpenAI key parked in media-config.
@@ -6954,9 +7135,9 @@ export async function startServer({
           );
           // Auto-distill any inline preview feedback (comments / highlights /
           // drawn marks) from this turn into durable feedback + rule memory.
-          // This closes the "interaction → memory" loop automatically: the
+          // This closes the "interaction â†’ memory" loop automatically: the
           // agent no longer has to propose a rule and the user no longer has
-          // to click Keep — a review turn that carried annotations mines
+          // to click Keep â€” a review turn that carried annotations mines
           // itself in the background and writes straight to the store.
           const annotationPass =
             safeCommentAttachments.length > 0
@@ -7197,7 +7378,7 @@ export async function startServer({
       lifecycle.mark('first_token', timestamp);
       lifecycle.mark('first_visible_output', timestamp);
     };
-    // Subsegment markers inside `processSpawnedAt -> firstTokenAt` (#3408 §4).
+    // Subsegment markers inside `processSpawnedAt -> firstTokenAt` (#3408 Â§4).
     // `cliReadyAt` is the first well-formed adapter output and is stamped for
     // every runtime family from its own decode choke point: first JSONL line
     // (claude-stream-json), first decoded stream event (json-event-stream /
@@ -7280,12 +7461,12 @@ export async function startServer({
     //   2. `tool_use` content blocks emitted AFTER the marker cannot
     //      reach the daemon's tool-call dispatcher. Blocks emitted
     //      BEFORE the marker have already been dispatched; this guard
-    //      can't help with those — they're a separate hardening.
+    //      can't help with those â€” they're a separate hardening.
     //   3. The UI distinguishes "completed" from "killed by safety
     //      guard" through a structured SSE error rather than seeing a
     //      `fabricated_role_marker` warning followed by an eventual
     //      normal turn-end.
-    // Idempotent — multiple guard paths (per-message Claude, run-scoped
+    // Idempotent â€” multiple guard paths (per-message Claude, run-scoped
     // non-Claude, plain stdout) can all call it.
     let roleMarkerAbortFired = false;
     function abortForRoleMarker(marker: string) {
@@ -7308,7 +7489,7 @@ export async function startServer({
         try {
           acpSession.abort();
         } catch {
-          // ignore — best-effort
+          // ignore â€” best-effort
         }
       }
       if (child && !child.killed) design.runs.signalChild(run, 'SIGTERM');
@@ -7318,16 +7499,16 @@ export async function startServer({
     // Per-run tool-loop guard. Agents sometimes fixate on a failing tool call
     // and grind through dozens of identical attempts (e.g. re-running an Edit
     // whose `old_string` never matches, or a shell assertion against an element
-    // that does not exist). Unlike the BYOK proxy path — bounded by
-    // MAX_BYOK_TOOL_LOOPS — the autonomous chat agents had no such bound. This
+    // that does not exist). Unlike the BYOK proxy path â€” bounded by
+    // MAX_BYOK_TOOL_LOOPS â€” the autonomous chat agents had no such bound. This
     // guard observes the normalized tool_use/tool_result events EVERY agent
     // path emits, so one instance covers Claude, Codex/OpenCode, Copilot, ACP,
-    // … It emits a one-shot `tool_loop` warning, then (in halt mode) terminates
+    // â€¦ It emits a one-shot `tool_loop` warning, then (in halt mode) terminates
     // the run at a hard ceiling. Mode via OD_TOOL_LOOP_GUARD (halt|warn|off).
     const toolLoopGuard = createToolLoopGuard({ mode: resolveToolLoopMode() });
     let toolLoopAbortFired = false;
 
-    // Idempotent — both agent-event paths (sendAgentEvent, the Claude
+    // Idempotent â€” both agent-event paths (sendAgentEvent, the Claude
     // stream-json callback) can route a halt verdict here.
     function abortForToolLoop(verdict: ToolLoopVerdict) {
       if (toolLoopAbortFired) return;
@@ -7337,8 +7518,8 @@ export async function startServer({
         createSseErrorPayload(
           'TOOL_LOOP_DETECTED',
           `Run terminated: the agent repeated a failing ${verdict.toolName} call ` +
-            `${verdict.count}× without progress (\`${verdict.signature}\`). Re-check the ` +
-            'actual target — the file, the element, the command — before retrying ' +
+            `${verdict.count}Ã— without progress (\`${verdict.signature}\`). Re-check the ` +
+            'actual target â€” the file, the element, the command â€” before retrying ' +
             'instead of resubmitting the same turn.',
           { retryable: true },
         ),
@@ -7347,14 +7528,14 @@ export async function startServer({
         try {
           acpSession.abort();
         } catch {
-          // ignore — best-effort
+          // ignore â€” best-effort
         }
       }
       // Route through signalChild (not a bare child.kill) so the halt escalates
       // to the whole process group when one exists, matching abortForRoleMarker,
       // cancel, and the inactivity watchdog. A bare child.kill leaves Bash/build
       // grandchildren alive to keep mutating the workspace until the forced
-      // shutdown fires — exactly the loop class this guard is meant to stop.
+      // shutdown fires â€” exactly the loop class this guard is meant to stop.
       if (child && !child.killed) design.runs.signalChild(run, 'SIGTERM');
       scheduleForcedChildShutdown();
     }
@@ -7383,12 +7564,12 @@ export async function startServer({
     }
 
     // Single choke point for emitting an agent event to the client. EVERY
-    // stream handler (sendAgentEvent, the Claude callback, Copilot, ACP, …)
-    // emits through here, never via a bare send('agent', …), so the tool-loop
+    // stream handler (sendAgentEvent, the Claude callback, Copilot, ACP, â€¦)
+    // emits through here, never via a bare send('agent', â€¦), so the tool-loop
     // guard sees every runtime's tool activity and no handler can drift out of
     // coverage. observe runs AFTER the send so a `tool_loop` warning/halt
     // follows the result that triggered it in the stream. (PR #3375 review:
-    // Copilot and ACP bypassed the guard by calling send('agent', …) directly.)
+    // Copilot and ACP bypassed the guard by calling send('agent', â€¦) directly.)
     function emitAgentEvent(ev: any) {
       // Fold work-completeness signals (TodoWrite snapshot / truncation) off the
       // stream BEFORE the send, so run.lastTodoSnapshot / run.truncatedMidTurn are
@@ -7431,7 +7612,7 @@ export async function startServer({
         }
         // Recover the specific model-service failure class (auth / quota /
         // upstream) for agents without a tailored probe (Claude Code, codex,
-        // …), so the chat shows an accurate reason instead of the generic
+        // â€¦), so the chat shows an accurate reason instead of the generic
         // execution-failed bucket.
         const serviceCode = classifyAgentServiceFailure(failureText);
         if (serviceCode) {
@@ -7447,7 +7628,7 @@ export async function startServer({
         return;
       }
       // First well-formed decoded stream event = CLI ready for the
-      // json-event-stream / qoder / pi-rpc families (#3408 §4 marker).
+      // json-event-stream / qoder / pi-rpc families (#3408 Â§4 marker).
       noteCliReadyAt();
       // Capture-style resume: codex reports its own thread id on the
       // `thread.started` status event. Persist the most recent non-empty id we
@@ -7505,7 +7686,7 @@ export async function startServer({
 
     if (def.streamFormat === 'claude-stream-json') {
       const claude = createClaudeStreamHandler((ev) => {
-        // First parsed claude-stream-json event = CLI ready (#3408 §4); the
+        // First parsed claude-stream-json event = CLI ready (#3408 Â§4); the
         // init/system line arrives well before the model's first token.
         noteCliReadyAt();
         if (ev?.type === 'error') {
@@ -7550,7 +7731,7 @@ export async function startServer({
           // would otherwise reach the UI verbatim as a non-retryable
           // AGENT_EXECUTION_FAILED. Run the same per-agent diagnostic used at
           // child-exit so this path emits the specific class
-          // (AGENT_CONNECTION_DROPPED) — retryable, with copy the web can
+          // (AGENT_CONNECTION_DROPPED) â€” retryable, with copy the web can
           // localize and triage can count by code.
           const diagnostic = diagnoseClaudeCliFailure({
             agentId: def.id,
@@ -7598,11 +7779,11 @@ export async function startServer({
         }
         // Stream-json input mode keeps the child's stdin open across the
         // turn so the daemon can stream further user messages mid-turn. The
-        // child has no other way to know the turn is over, though — without
+        // child has no other way to know the turn is over, though â€” without
         // an EOF it sits idle until the inactivity watchdog kills it.
         // Bookkeeping here closes stdin on a clean terminal turn:
         //   - turn_end (per-turn synthesized from `stop_reason`): fire on
-        //     `end_turn` etc. but NOT on `tool_use` — that stop reason
+        //     `end_turn` etc. but NOT on `tool_use` â€” that stop reason
         //     means the model paused mid-tool, not "turn complete".
         //   - usage (session result at EOF in single-shot mode).
         try {
@@ -7635,7 +7816,7 @@ export async function startServer({
       // Route through sendAgentEvent so that pi-rpc's error events
       // (extension_error, auto_retry_end with success=false, and the
       // message_update error delta) set agentStreamError and flip the
-      // run to `failed` on close — same path as qoder-stream-json and
+      // run to `failed` on close â€” same path as qoder-stream-json and
       // json-event-stream after issue #691. Also enables the
       // substantive-output guard (agentProducedOutput) so a pi run
       // that exits 0 without producing visible content is caught.
@@ -7644,8 +7825,8 @@ export async function startServer({
       // channel/payload shape: send('agent', payload) for normal events
       // and send('error', {message}) from fail(). sendAgentEvent
       // expects a single event object, so we adapt at the call site:
-      //   - 'agent' channel → relay payload through sendAgentEvent
-      //   - 'error' channel → route through the daemon's error path
+      //   - 'agent' channel â†’ relay payload through sendAgentEvent
+      //   - 'error' channel â†’ route through the daemon's error path
       //     (createSseErrorPayload + send SSE + set agentStreamError)
       trackingSubstantiveOutput = true;
       acpSession = attachPiRpcSession({
@@ -7738,8 +7919,8 @@ export async function startServer({
           // bridge has already called `fail()` -> `send('error')` for the failed
           // load. The child-close handler then clears the stale handle and
           // re-runs this turn fresh (the resume-target-missing block below), so
-          // forwarding this error would flash an execution failure — and trip
-          // clients that treat an SSE `error` as terminal — a beat before the
+          // forwarding this error would flash an execution failure â€” and trip
+          // clients that treat an SSE `error` as terminal â€” a beat before the
           // invisible recovery. Suppress it and leave a diagnostic instead; the
           // close handler is the sole authority on whether this turn ends in an
           // error or a transparent reseed. The `resumeAutoReseeded` guard lets a
@@ -7795,7 +7976,7 @@ export async function startServer({
       // text. agy exits 0 after printing the auth URL on stdout, so the
       // chunks would otherwise arrive before the close-time classifier
       // detects them as an auth prompt. First-token timing is deliberately
-      // NOT stamped here — only the first chunk's arrival time is recorded,
+      // NOT stamped here â€” only the first chunk's arrival time is recorded,
       // and `firstTokenAt` is stamped from it at flush time so the
       // suppressed OAuth-prompt path never reports a TTFT (PR #3412).
       child.stdout.on('data', (chunk) => {
@@ -7810,7 +7991,7 @@ export async function startServer({
         noteAgentActivity();
         const text = typeof chunk === 'string' ? chunk : String(chunk);
         // First non-empty stdout chunk = CLI ready for the plain family
-        // (#3408 §4 marker). A plain adapter has no structured preamble, so
+        // (#3408 Â§4 marker). A plain adapter has no structured preamble, so
         // this typically coincides with its first model output.
         if (text.length > 0) noteCliReadyAt();
         const strippedText = visibleStdoutControlStripper.write(text);
@@ -7869,7 +8050,7 @@ export async function startServer({
         // The inactivity watchdog already failed this attempt and the same-run
         // retry restarted on a fresh child. Finalization and event-sink / run-
         // handle ownership (keyed by the shared runId) now belong to the new
-        // attempt, so this stalled child's close must not re-run them — doing
+        // attempt, so this stalled child's close must not re-run them â€” doing
         // so would re-finalize the run and delete the new attempt's sink.
         // Revoke only THIS attempt's tool token (idempotent, keyed by its own
         // token string) and bail; the `finally` block still cleans up logs.
@@ -7884,7 +8065,7 @@ export async function startServer({
       // reports a structured `resume_failed` JSON-RPC error that the ACP bridge
       // turns into a FATAL. Either would otherwise be swallowed by the
       // `fatal_rpc_error` / `stream_error` paths below and leave the dead session
-      // id stored — so every later turn would retry the same broken resume (#4275
+      // id stored â€” so every later turn would retry the same broken resume (#4275
       // class). Clearing the stale handle here lets the next turn start fresh +
       // re-seed the full transcript: one cold turn, never a broken conversation.
       if (
@@ -7896,11 +8077,11 @@ export async function startServer({
       ) {
         // The resumed upstream session is gone (expired / pruned). Clear the dead
         // handle and TRANSPARENTLY re-run this same turn with a fresh session +
-        // the full transcript rebuilt from the DB — exactly the pre-session-reuse
+        // the full transcript rebuilt from the DB â€” exactly the pre-session-reuse
         // path. The user sees one (slightly slower) turn, never an error or a
         // "resend" prompt. Re-spawn reuses the same-run retry machinery; because
         // the session row is now cleared, the re-spawn resolves isResuming=false
-        // (fresh session, full transcript), so it CANNOT resume-fail again — the
+        // (fresh session, full transcript), so it CANNOT resume-fail again â€” the
         // `resumeAutoReseeded` guard is belt-and-suspenders against any loop.
         clearAgentSession(db, run.conversationId, def.id);
         if (!run.resumeAutoReseeded) {
@@ -7912,8 +8093,8 @@ export async function startServer({
             previousSessionId: agentResumeCtx.resumeSessionId,
           });
           publishNativeSessionRecoveryMetadata();
-          // Persisted to the per-run events.jsonl that the help → diagnostics
-          // export bundles, so the whole resume → fail → auto-reseed chain is
+          // Persisted to the per-run events.jsonl that the help â†’ diagnostics
+          // export bundles, so the whole resume â†’ fail â†’ auto-reseed chain is
           // visible in a support bundle without any user-facing signal.
           design.runs.emit(run, 'diagnostic', {
             type: 'agent_resume_auto_reseed',
@@ -8005,7 +8186,7 @@ export async function startServer({
       }
       // Plain-stream auth-failure guard: plain adapters (today
       // antigravity, deepseek's TUI variants) may exit cleanly with
-      // visible stdout that's actually an auth prompt — agy prints
+      // visible stdout that's actually an auth prompt â€” agy prints
       // "Authentication required. Please visit the URL to log in:
       // <URL>" + "Error: authentication timed out." rather than
       // failing with a non-zero exit. Without this guard the chat
@@ -8052,12 +8233,12 @@ export async function startServer({
         if (def.id === 'antigravity' && agentLogFilePath) {
           try {
             const logContent = await fs.promises.readFile(agentLogFilePath, 'utf8');
-            // Keep the last 8 KB — quota / auth lines all land near the
+            // Keep the last 8 KB â€” quota / auth lines all land near the
             // tail (after the spawn / model-config preamble).
             combinedDetail = `${combinedDetail}\n${logContent.slice(-8192)}`;
           } catch {
             // Missing log file (agy didn't write it, mounted tmpfs is
-            // read-only, etc.) is fine — fall through to the generic
+            // read-only, etc.) is fine â€” fall through to the generic
             // empty-output message.
           }
         }
@@ -8086,7 +8267,7 @@ export async function startServer({
             ? antigravityQuotaGuidance()
             : useAntigravityAuthFallback
               ? antigravityAuthGuidance()
-              : `${def.name} returned an empty response. This may indicate an expired session — try re-authenticating the agent.`;
+              : `${def.name} returned an empty response. This may indicate an expired session â€” try re-authenticating the agent.`;
         send('error', createSseErrorPayload(
           errorCode,
           msg,
@@ -8124,7 +8305,7 @@ export async function startServer({
       });
       // Skip the close-handler failure emit when the run is already
       // terminal: the inactivity watchdog (failForInactivity) finishes the
-      // run — sending its error and clearing run.clients/eventsLogStream —
+      // run â€” sending its error and clearing run.clients/eventsLogStream â€”
       // before SIGTERM, so re-emitting here would double-send the error and
       // reopen the closed events-log stream. The run is finalized below
       // regardless (finish() no-ops once terminal).
@@ -8139,7 +8320,7 @@ export async function startServer({
           resolvedBin: agentLaunch.selectedPath,
         });
         // A non-zero exit whose output reads as an auth / quota / upstream
-        // problem (typical of Claude Code, codex, …) gets the specific code
+        // problem (typical of Claude Code, codex, â€¦) gets the specific code
         // rather than the generic execution-failed bucket; the human-readable
         // message still prefers the richer CLI diagnostic when we have one.
         const serviceCode = classifyAgentServiceFailure(
@@ -8199,13 +8380,13 @@ export async function startServer({
       // without a manifest sidecar (e.g. agent used write_file instead of
       // create_artifact, or the run terminated between HTML write and
       // sidecar write). Only files modified after the run started are
-      // touched — pre-existing HTML in imported-folder projects must not
+      // touched â€” pre-existing HTML in imported-folder projects must not
       // receive spurious manifests. Best-effort; must not block finalisation.
       // See issue #2893.
       if (run.projectId) {
         (async () => {
           try {
-            const project = getProject(db, run.projectId);
+            const project = await pgGetProject( run.projectId);
             const files = await listFiles(PROJECTS_DIR, run.projectId, {
               metadata: project?.metadata,
             });
@@ -8231,8 +8412,8 @@ export async function startServer({
       // Flush buffered plain-text stdout (antigravity) that was not
       // suppressed by the auth-prompt guard above. Send each chunk in
       // order before finishing so the assistant text arrives before the
-      // run's `finished` event. Stamp first-token timing here — and only
-      // here — using the first chunk's arrival time, so the OAuth-prompt
+      // run's `finished` event. Stamp first-token timing here â€” and only
+      // here â€” using the first chunk's arrival time, so the OAuth-prompt
       // path (which returns before this flush) never records a TTFT for
       // output the user never saw (PR #3412).
       if (plaintextStdoutBuffer.length > 0 && firstBufferedStdoutAt !== null) {
@@ -8292,7 +8473,7 @@ export async function startServer({
         }
         if (plainArtifacts.length > 0) {
           try {
-            const project = getProject(db, run.projectId);
+            const project = await pgGetProject( run.projectId);
             const persistedPlainArtifacts = await persistPlainStreamArtifactList({
               projectsRoot: PROJECTS_DIR,
               projectId: run.projectId,
@@ -8344,7 +8525,7 @@ export async function startServer({
       if (acpSession && typeof acpSession.getLastSessionPath === 'function') {
         const sessionPath = acpSession.getLastSessionPath();
         if (status === 'succeeded' && def.streamFormat === 'pi-rpc') {
-          persistCapturedAgentSession(db, {
+          await persistCapturedAgentSession(db, {
             conversationId: run.conversationId,
             agentId: def.id,
             sessionId: sessionPath,
@@ -8374,7 +8555,7 @@ export async function startServer({
         acpSession &&
         typeof acpSession.getDurableSessionId === 'function'
       ) {
-        persistCapturedAgentSession(db, {
+        await persistCapturedAgentSession(db, {
           conversationId: run.conversationId,
           agentId: def.id,
           sessionId: acpSession.getDurableSessionId(),
@@ -8420,7 +8601,7 @@ export async function startServer({
       finishWithRetryDecision(status, code, signal);
       } finally {
         // Best-effort cleanup of the per-run agy log file on every close
-        // path — successful, failed, cancelled, or non-zero exit — so
+        // path â€” successful, failed, cancelled, or non-zero exit â€” so
         // /tmp doesn't accumulate one file per Antigravity run. The log
         // is read inside the empty-output guard above before this finally
         // runs, so the read always happens before the unlink.
@@ -8454,19 +8635,19 @@ export async function startServer({
         });
         try {
           // E-lite: `write` returns false when the chunk was buffered because the
-          // OS pipe is full (the child isn't draining stdin) — the corroborating
+          // OS pipe is full (the child isn't draining stdin) â€” the corroborating
           // signal for a `stdin_write`-phase inactivity stall.
           const accepted = child.stdin.write(`${userMessage}\n`, 'utf8', markStdinWriteEnd);
           run.stdinBackpressure = accepted === false;
         } catch (err) {
-          // Swallow EPIPE here for the same reason as the listener above —
+          // Swallow EPIPE here for the same reason as the listener above â€”
           // a fast-exiting child has already routed its failure through
           // stderr / exit handlers.
           if (err && err.code !== 'EPIPE') throw err;
         }
         run.stdinOpen = true;
       } else {
-        // Split write + close so the boolean backpressure signal survives —
+        // Split write + close so the boolean backpressure signal survives â€”
         // see writePromptAndEndStdin for why `end(chunk)` cannot report it.
         run.stdinBackpressure = writePromptAndEndStdin(child.stdin, composed, markStdinWriteEnd);
       }
@@ -8502,13 +8683,13 @@ export async function startServer({
     const projectId = `orbit-${randomUUID()}`;
     const conversationId = `orbit-conv-${randomUUID()}`;
     const assistantMessageId = `orbit-assistant-${randomUUID()}`;
-    const projectName = `Orbit · ${formatLocalProjectTimestamp(startedAt)}`;
+    const projectName = `Orbit Â· ${formatLocalProjectTimestamp(startedAt)}`;
 
     const orbitDesignSystemId = template?.designSystemRequired === false
       ? null
       : appConfig.designSystemId ?? null;
 
-    insertProject(db, {
+await pgInsertProject({
       id: projectId,
       name: projectName,
       skillId: 'live-artifact',
@@ -8518,14 +8699,13 @@ export async function startServer({
       createdAt: now,
       updatedAt: now,
     });
-    insertConversation(db, {
+    await pgInsertConversation({
       id: conversationId,
       projectId,
       title: projectName,
       createdAt: now,
       updatedAt: now,
     });
-
     const run = design.runs.create({
       projectId,
       conversationId,
@@ -8534,12 +8714,12 @@ export async function startServer({
       agentId,
       mediaExecution: defaultMediaExecutionPolicy(),
     });
-    upsertMessage(db, conversationId, {
+    await pgUpsertMessage(conversationId, {
       id: `orbit-user-${run.id}`,
       role: 'user',
       content: prompt,
     });
-    upsertMessage(db, conversationId, {
+    await pgUpsertMessage(conversationId, {
       id: assistantMessageId,
       role: 'assistant',
       content: '',
@@ -8615,7 +8795,7 @@ export async function startServer({
   orbitService.setTemplateResolver(async (skillId) => {
     // Orbit templates (live-artifact, etc.) live under design-templates after
     // the split, but earlier projects may still point at functional-skill
-    // ids for the same purpose — search both roots so a stored project id
+    // ids for the same purpose â€” search both roots so a stored project id
     // keeps resolving through one or the other.
     const skills = await listAllSkillLikeEntries();
     const skill = findSkillById(skills, skillId);
@@ -8702,11 +8882,11 @@ export async function startServer({
     let createdProjectId: string | null = null;
     let createdConversationId: string | null = null;
     let previousProjectSnapshotId: string | null = null;
-    const createRoutineProject = () => {
+    const createRoutineProject = async () => {
       if (createdProjectId) return;
       projectId = `routine-${randomUUID()}`;
-      projectName = `${routine.name} · ${stamp}`;
-      insertProject(db, {
+      projectName = `${routine.name} Â· ${stamp}`;
+      await pgInsertProject({
         id: projectId,
         name: projectName,
         skillId: routineSkillId,
@@ -8726,7 +8906,7 @@ export async function startServer({
       createdProjectId = projectId;
     };
     if (routine.target.mode === 'reuse') {
-      const project = getProject(db, routine.target.projectId);
+      const project = await pgGetProject( routine.target.projectId);
       if (!project) throw new Error(`Routine target project ${routine.target.projectId} not found`);
       assertSandboxProjectRootAvailable(project.metadata);
       projectId = project.id;
@@ -8737,14 +8917,14 @@ export async function startServer({
     let conversationId = `routine-conv-${randomUUID()}`;
     let conversationCreatedEvent: ProjectConversationCreatedSsePayload | null = null;
     const routineConversationTitle = () => routine.target.mode === 'reuse'
-      ? `${routine.name} · ${stamp}`
+      ? `${routine.name} Â· ${stamp}`
       : projectName;
-    const createRoutineConversation = () => {
+    const createRoutineConversation = async () => {
       if (createdConversationId) return;
-      if (!projectId) createRoutineProject();
+      if (!projectId) await createRoutineProject();
       if (!projectId) throw new Error('Routine project could not be prepared');
       conversationId = `routine-conv-${randomUUID()}`;
-      insertConversation(db, {
+      await pgInsertConversation({
         id: conversationId,
         projectId,
         title: routineConversationTitle(),
@@ -8777,7 +8957,7 @@ export async function startServer({
       if (!primaryPluginId || resolvedRoutineSnapshot) return;
       const registry = await loadPluginRegistryView();
       const projectSnapshotBefore = routine.target.mode === 'reuse'
-        ? getProject(db, routine.target.projectId)?.appliedPluginSnapshotId ?? null
+        ? await pgGetProject( routine.target.projectId)?.appliedPluginSnapshotId ?? null
         : null;
       let resolved;
       try {
@@ -8802,7 +8982,7 @@ export async function startServer({
         // whatever pin it left behind so `discard()` can roll it back even
         // though `resolvedRoutineSnapshot` will stay null.
         if (routine.target.mode === 'reuse') {
-          const after = getProject(db, routine.target.projectId)?.appliedPluginSnapshotId ?? null;
+          const after = await pgGetProject( routine.target.projectId)?.appliedPluginSnapshotId ?? null;
           if (after && after !== projectSnapshotBefore) {
             partiallyAppliedSnapshotId = after;
           }
@@ -8811,7 +8991,7 @@ export async function startServer({
       }
       if (resolved && !resolved.ok) {
         // Non-throwing resolver failures cannot have called `finalizeOk()`,
-        // so the project pin is still the previous one — nothing to roll
+        // so the project pin is still the previous one â€” nothing to roll
         // back beyond the loser cleanup the caller will perform.
         throw new Error(`Automation plugin ${primaryPluginId} could not be applied: ${JSON.stringify(resolved.body)}`);
       }
@@ -8833,11 +9013,11 @@ export async function startServer({
     });
     const persistPreparedRun = async (routineRun = null) => {
       if (!projectId) {
-        createRoutineProject();
+        await createRoutineProject();
       }
       if (projectId) {
         run.projectId = projectId;
-        const preparedProject = getProject(db, projectId);
+        const preparedProject = await pgGetProject( projectId);
         run.projectMetadata =
           preparedProject?.metadata && typeof preparedProject.metadata === 'object'
             ? preparedProject.metadata
@@ -8846,7 +9026,7 @@ export async function startServer({
           routineRun.projectId = projectId;
         }
       }
-      createRoutineConversation();
+      await createRoutineConversation();
       run.conversationId = conversationId;
       if (routineRun) {
         routineRun.conversationId = conversationId;
@@ -8856,15 +9036,14 @@ export async function startServer({
       if (resolvedRoutineSnapshot?.ok) {
         run.appliedPluginSnapshotId = resolvedRoutineSnapshot.snapshotId;
         run.pluginId = resolvedRoutineSnapshot.snapshot.pluginId;
-        const { linkSnapshotToRun } = await import('./plugins/snapshots.js');
-        linkSnapshotToRun(db, resolvedRoutineSnapshot.snapshotId, run.id);
+       await pgLinkSnapshotToRun(resolvedRoutineSnapshot.snapshotId, run.id);
       }
-      upsertMessage(db, conversationId, {
+      await pgUpsertMessage(conversationId, {
         id: `routine-user-${run.id}`,
         role: 'user',
         content: routine.prompt,
       });
-      upsertMessage(db, conversationId, {
+      await pgUpsertMessage(conversationId, {
         id: assistantMessageId,
         role: 'assistant',
         content: '',
@@ -8905,7 +9084,7 @@ export async function startServer({
     // Tear-down for the case where the durable routine_run row was never
     // inserted (sibling daemon won the slot, or insertRun threw). The
     // in-memory chat run was created speculatively above, but the deferred
-    // `persistPreparedRun()` has not run yet — so no project / conversation
+    // `persistPreparedRun()` has not run yet â€” so no project / conversation
     // / snapshot writes have to be rolled back. Dropping the run keeps it
     // off `/api/runs` instead of leaving a phantom canceled entry there.
     const discardUnstarted = () => {
@@ -8923,7 +9102,7 @@ export async function startServer({
       if (routine.target.mode === 'reuse') {
         // Prefer the fully-resolved snapshot id; fall back to whatever id
         // `resolvePluginSnapshot()` left pinned on the project if it threw
-        // partway through linking — see the comment on
+        // partway through linking â€” see the comment on
         // `partiallyAppliedSnapshotId` above.
         const snapshotIdToDiscard =
           resolvedRoutineSnapshot?.ok
@@ -9072,8 +9251,8 @@ export async function startServer({
   });
 
   // proxy routes (anthropic / openai / azure / google / ollama) live
-  // in chat-routes.ts now — garnet had a partial duplicate here that
-  // referenced helpers (rejectPluginInProxyBody, extractGeminiText, …)
+  // in chat-routes.ts now â€” garnet had a partial duplicate here that
+  // referenced helpers (rejectPluginInProxyBody, extractGeminiText, â€¦)
   // dropped during the reconcile merge. Deleted to fix the BYOK crash.
   // Restore the plugin-runs-must-go-through-daemon gate by adding it
   // to chat-routes.ts if needed.
@@ -9095,13 +9274,13 @@ export async function startServer({
 
   registerStaticSpaFallback(app, STATIC_DIR);
 
-  // Wait for `listen` to bind so callers always see the resolved URL —
+  // Wait for `listen` to bind so callers always see the resolved URL â€”
   // critical when port=0 (ephemeral port) and when the embedding sidecar
   // needs to advertise the port to a parent process before any request
   // can flow. Three callers depend on this contract:
-  //   - `apps/daemon/src/cli.ts`            → expects `{ url, server, shutdown }`
-  //   - `apps/daemon/sidecar/server.ts`     → expects `{ url, server }`
-  //   - `apps/daemon/tests/version-route.test.ts` → expects `{ url, server }`
+  //   - `apps/daemon/src/cli.ts`            â†’ expects `{ url, server, shutdown }`
+  //   - `apps/daemon/sidecar/server.ts`     â†’ expects `{ url, server }`
+  //   - `apps/daemon/tests/version-route.test.ts` â†’ expects `{ url, server }`
   return await new Promise((resolve, reject) => {
     let daemonShutdownStarted = false;
     const cleanupDaemonBackgroundWork = () => {
@@ -9126,7 +9305,7 @@ export async function startServer({
         //
         // Node's `keepAliveTimeout` (default 5s) only arms *after* a
         // response finishes writing, bounding the idle gap before the next
-        // request on the same socket — it does not fire while an SSE
+        // request on the same socket â€” it does not fire while an SSE
         // response is still streaming. A streaming `/api/runs/:id/events`
         // response stays open until the agent finishes, so middlebox idle
         // timers (nginx, socat/docker bridges, EC2 SG NAT) are typically
@@ -9147,7 +9326,7 @@ export async function startServer({
         server.headersTimeout = 125_000;
         const address = server.address();
         // `address()` can in theory return `string | AddressInfo | null`. For
-        // a TCP listener it's always `AddressInfo` with a `.port` — the guard
+        // a TCP listener it's always `AddressInfo` with a `.port` â€” the guard
         // is belt-and-braces so an unexpected null never silently produces a
         // `http://127.0.0.1:0` URL that callers would then try to fetch.
         const boundPort =

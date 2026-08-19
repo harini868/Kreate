@@ -171,7 +171,7 @@ function NewProjectModalBody({
             designSystems={designSystems}
             defaultDesignSystemId={defaultDesignSystemId}
             templates={templates}
-            {...(onDeleteTemplate ? { onDeleteTemplate } : {})}
+            // Delete intentionally disabled in this panel for now.
             promptTemplates={promptTemplates}
             {...(mediaProviders ? { mediaProviders } : {})}
             {...(connectors ? { connectors } : {})}

@@ -1,3 +1,8 @@
+﻿import {
+  pgGetProject, pgListConversationsForProject, pgGetConversation, pgListMessagesForConversation,
+  pgInsertConversation, pgUpsertMessage, pgUpdateConversation, pgDeleteConversation, pgUpdateProject,
+} from '../../pg-db.js';
+
 import type { Express } from 'express';
 import { type ChatSessionMode } from '@open-design/contracts';
 import { readAnalyticsContext } from '../../analytics.js';
@@ -36,15 +41,15 @@ export function registerProjectConversationRoutes(app: Express, ctx: RegisterPro
 
   // ---- Conversations --------------------------------------------------------
 
-  app.get('/api/projects/:id/conversations', (req, res) => {
-    if (!getProject(db, req.params.id)) {
+  app.get('/api/projects/:id/conversations', async (req, res) => {
+    if (!await pgGetProject( req.params.id)) {
       return res.status(404).json({ error: 'project not found' });
     }
-    res.json({ conversations: listConversations(db, req.params.id) });
+    res.json({ conversations: await pgListConversationsForProject( req.params.id) });
   });
 
-  app.post('/api/projects/:id/conversations', (req, res) => {
-    if (!getProject(db, req.params.id)) {
+  app.post('/api/projects/:id/conversations', async (req, res) => {
+    if (!await pgGetProject( req.params.id)) {
       return res.status(404).json({ error: 'project not found' });
     }
     const { title, seedFromConversationId, forkAfterMessageId } = req.body || {};
@@ -61,13 +66,13 @@ export function registerProjectConversationRoutes(app: Express, ctx: RegisterPro
         : null;
     const sourceConversation =
       typeof seedFromConversationId === 'string' && seedFromConversationId
-        ? getConversation(db, seedFromConversationId)
+        ? await pgGetConversation( seedFromConversationId)
         : null;
     // Client-supplied fork snapshot. The chat "Fork" action sends the exact
     // messages the user is looking at (up to the fork point). We prefer it over
     // reading the source conversation from the DB so a fork point that was
-    // never persisted — e.g. an assistant turn whose run errored / had its
-    // connection reset before reaching the database — still forks instead of
+    // never persisted â€” e.g. an assistant turn whose run errored / had its
+    // connection reset before reaching the database â€” still forks instead of
     // 404ing on `forkAfterMessageId`.
     const clientSeedMessages = Array.isArray(req.body?.seedMessages)
       ? (req.body.seedMessages as any[]).filter(
@@ -86,7 +91,7 @@ export function registerProjectConversationRoutes(app: Express, ctx: RegisterPro
         }
       }
     } else if (sourceConversation && sourceConversation.projectId === req.params.id) {
-      seedMessages = listMessages(db, seedFromConversationId);
+      seedMessages = await pgListMessagesForConversation( seedFromConversationId);
       if (requestedForkMessageId) {
         const forkIndex = seedMessages.findIndex((message) => message.id === requestedForkMessageId);
         if (forkIndex < 0) {
@@ -103,7 +108,7 @@ export function registerProjectConversationRoutes(app: Express, ctx: RegisterPro
         : sourceConversation && sourceConversation.projectId === req.params.id
           ? normalizeChatSessionMode(sourceConversation.sessionMode)
           : 'design';
-    const conv = insertConversation(db, {
+    const conv = await pgInsertConversation( {
       id: randomId(),
       projectId: req.params.id,
       title: typeof title === 'string' ? title.trim() || null : null,
@@ -112,7 +117,7 @@ export function registerProjectConversationRoutes(app: Express, ctx: RegisterPro
       updatedAt: now,
     });
     // Side Chat: inherit the source conversation's context by copying its
-    // messages into the fresh conversation. Be defensive — a missing or
+    // messages into the fresh conversation. Be defensive â€” a missing or
     // cross-project source id silently yields an empty conversation.
     if (conv && seedMessages.length > 0) {
       for (const m of seedMessages) {
@@ -121,7 +126,7 @@ export function registerProjectConversationRoutes(app: Express, ctx: RegisterPro
         // run pointers (runId/runStatus/lastRunEventId): they belong to the
         // OTHER conversation's runs, and a copied still-`running` assistant
         // turn would otherwise render a perpetual spinner in the side chat.
-        upsertMessage(db, conv.id, {
+        await pgUpsertMessage( conv.id, {
           ...m,
           id: randomId(),
           runId: undefined,
@@ -133,8 +138,8 @@ export function registerProjectConversationRoutes(app: Express, ctx: RegisterPro
     res.json({ conversation: conv });
   });
 
-  app.patch('/api/projects/:id/conversations/:cid', (req, res) => {
-    const conv = getConversation(db, req.params.cid);
+  app.patch('/api/projects/:id/conversations/:cid', async (req, res) => {
+    const conv = await pgGetConversation( req.params.cid);
     if (!conv || conv.projectId !== req.params.id) {
       return res.status(404).json({ error: 'not found' });
     }
@@ -145,31 +150,31 @@ export function registerProjectConversationRoutes(app: Express, ctx: RegisterPro
     ) {
       return sendApiError(res, 400, 'BAD_REQUEST', 'sessionMode must be one of design, chat, or plan');
     }
-    const updated = updateConversation(db, req.params.cid, req.body || {});
+    const updated = await pgUpdateConversation(req.params.cid, req.body || {});
     res.json({ conversation: updated });
   });
 
   app.delete('/api/projects/:id/conversations/:cid', async (req, res) => {
-    const conv = getConversation(db, req.params.cid);
+    const conv = await pgGetConversation( req.params.cid);
     if (!conv || conv.projectId !== req.params.id) {
       return res.status(404).json({ error: 'not found' });
     }
     // Stop any live agent run for this conversation before the row is gone,
     // otherwise the CLI subprocess is orphaned and keeps billing (#5468).
     await cancelRunsOwnedBy(design.runs, { conversationId: req.params.cid });
-    deleteConversation(db, req.params.cid);
+    await pgDeleteConversation( req.params.cid);
     res.json({ ok: true });
   });
 
   // ---- Messages -------------------------------------------------------------
 
   app.get('/api/projects/:id/conversations/:cid/messages', async (req, res) => {
-    const conv = getConversation(db, req.params.cid);
+    const conv = await pgGetConversation( req.params.cid);
     if (!conv || conv.projectId !== req.params.id) {
       return res.status(404).json({ error: 'conversation not found' });
     }
-    const project = getProject(db, req.params.id);
-    if (project && listMessages(db, req.params.cid).length === 0) {
+    const project = await pgGetProject( req.params.id);
+    if (project && (await pgListMessagesForConversation(req.params.cid)).length === 0) {
       const config = await readAppConfig(ctx.paths.RUNTIME_DATA_DIR).catch(() => ({}));
       const agentId = typeof config.agentId === 'string' && config.agentId ? config.agentId : null;
       await backfillBrandExtractionTranscriptForProject({
@@ -178,7 +183,7 @@ export function registerProjectConversationRoutes(app: Express, ctx: RegisterPro
         randomId,
         brandsRoot: BRANDS_DIR,
         projectsRoot: PROJECTS_DIR,
-        project,
+        project: project as any,
         ...(agentId ? {
           transcriptAgent: {
             agentId,
@@ -189,11 +194,11 @@ export function registerProjectConversationRoutes(app: Express, ctx: RegisterPro
         console.warn(`[brand] failed to backfill programmatic extraction transcript for ${req.params.id}`, err);
       });
     }
-    res.json({ messages: listMessages(db, req.params.cid) });
+    res.json({ messages: await pgListMessagesForConversation( req.params.cid) });
   });
 
-  app.put('/api/projects/:id/conversations/:cid/messages/:mid', (req, res) => {
-    const conv = getConversation(db, req.params.cid);
+  app.put('/api/projects/:id/conversations/:cid/messages/:mid', async (req, res) => {
+    const conv = await pgGetConversation( req.params.cid);
     if (!conv || conv.projectId !== req.params.id) {
       return res.status(404).json({ error: 'conversation not found' });
     }
@@ -201,12 +206,12 @@ export function registerProjectConversationRoutes(app: Express, ctx: RegisterPro
     if (m.id && m.id !== req.params.mid) {
       return res.status(400).json({ error: 'id mismatch' });
     }
-    const saved = upsertMessage(db, req.params.cid, {
+    const saved = await pgUpsertMessage( req.params.cid, {
       ...m,
       id: req.params.mid,
     });
     // Bump the parent project's updatedAt so the project list re-orders.
-    updateProject(db, req.params.id, {});
+    await pgUpdateProject(req.params.id, {});
     ctx.telemetry?.reportFinalizedMessage(saved, m, {
       analyticsContext: readAnalyticsContext(req),
       projectId: req.params.id,

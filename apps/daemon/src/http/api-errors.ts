@@ -24,6 +24,7 @@ export function sendApiError(
   message: string,
   init: Omit<ApiError, 'code' | 'message'> = {},
 ): Response<ApiErrorResponse> {
+  // TEMPORARY DEBUG LOGGING — remove once the FK constraint bug is found.
   return res
     .status(status)
     .json(createCompatApiErrorResponse(code, message, init));

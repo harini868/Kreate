@@ -109,6 +109,7 @@ import {
   prepareImageExportTarget,
   planDeckImageCapture,
   requestPreviewSnapshot,
+  requestPreviewSnapshotResult,
   sourceLooksLikeExportableDeck,
   type ExportProgress,
   type ImageExportFormat,
@@ -1271,10 +1272,14 @@ async function requestPreviewSnapshotWithRetry(
   iframe: HTMLIFrameElement,
   options?: { full?: boolean },
 ): Promise<Awaited<ReturnType<typeof requestPreviewSnapshot>>> {
-  const timeouts = [1500, 3000, 6000];
+  // Longer budget on later attempts: the html2canvas fallback (used when the
+  // primary SVG-foreignObject renderer paints blank) is significantly slower
+  // for complex pages, and includes a one-time CDN library download on first use.
+  const timeouts = [1500, 5000, 15000];
   for (const timeout of timeouts) {
-    const snapshot = await requestPreviewSnapshot(iframe, timeout, options);
-    if (snapshot) return snapshot;
+    const result = await requestPreviewSnapshotResult(iframe, timeout, options);
+    console.log('[DEBUG snapshot]', result);
+    if (result.ok) return result.snapshot;
     await waitForAnimationFrame();
   }
   return null;
@@ -7884,12 +7889,25 @@ function HtmlViewer({
     return true;
   }, [srcDoc, useLazySrcDocTransport, useUrlLoadPreview]);
   const activateSrcDocSnapshotTransport = useCallback((target: HTMLIFrameElement | null = srcDocPreviewIframeRef.current) => {
-    if (!srcDoc) return false;
+    // Guard against re-activating an iframe that already has this exact
+    // content loaded — a second `od:srcdoc-transport-activate` triggers a
+    // second document.write() on the SAME document, which fails with
+    // "Identifier '...' has already been declared" for any top-level
+    // const/let in the generated page's scripts (export/snapshot bug).
+    if (activatedSrcDocTransportHtmlRef.current === srcDoc) return false;
+    if (!canActivateSrcDocTransport({
+      srcDoc,
+      useUrlLoadPreview,
+      useLazySrcDocTransport,
+      shellReady: true,
+      activatedHtml: activatedSrcDocTransportHtmlRef.current,
+    })) return false;
     const win = target?.contentWindow;
     if (!win) return false;
     win.postMessage({ type: 'od:srcdoc-transport-activate', html: srcDoc }, '*');
+    activatedSrcDocTransportHtmlRef.current = srcDoc;
     return true;
-  }, [srcDoc]);
+  }, [srcDoc, useUrlLoadPreview, useLazySrcDocTransport]);
   useEffect(() => {
     if (useUrlLoadPreview) {
       activatedSrcDocTransportHtmlRef.current = null;

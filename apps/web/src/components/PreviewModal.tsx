@@ -8,7 +8,8 @@ import {
   exportAsZip,
   captureHostIframeSnapshot,
   openSandboxedPreviewInNewTab,
-  requestPreviewSnapshot,
+ requestPreviewSnapshot,
+  requestPreviewSnapshotResult,
 } from '../runtime/exports';
 import { buildSrcdoc } from '../runtime/srcdoc';
 import { Icon } from './Icon';
@@ -873,9 +874,11 @@ export function PreviewModal({
                               setTemplateShareOpen(false);
                               const iframe = previewIframeRef.current;
                               if (!iframe) return;
-                              const snap =
-                                (await captureHostIframeSnapshot(iframe)) ??
-                                (await requestPreviewSnapshot(iframe));
+                              const hostResult = await captureHostIframeSnapshot(iframe);
+                              console.log('[DEBUG export] hostResult:', hostResult);
+                              const bridgeResult = hostResult ?? (await requestPreviewSnapshotResult(iframe));
+                              console.log('[DEBUG export] bridgeResult:', bridgeResult);
+                              const snap = hostResult ?? (bridgeResult && 'ok' in bridgeResult && bridgeResult.ok ? bridgeResult.snapshot : null);
                               try {
                                 if (snap) {
                                   exportAsImage(snap.dataUrl, exportTitle);

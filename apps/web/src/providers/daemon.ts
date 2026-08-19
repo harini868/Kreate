@@ -9,6 +9,7 @@
  *   - 'stderr'  : incidental stderr. Shown only when the process exits
  *                 non-zero (tail appended to the error message).
  */
+import { loadKonsoleSession } from './konsole-session';
 import type { AgentEvent, ChatCommentAttachment, ChatMessage } from '../types';
 import type { AmrEntryAttribution } from '../analytics/amr-attribution';
 import type {
@@ -702,6 +703,7 @@ export async function streamViaDaemon({
   const body = JSON.stringify(request);
 
   try {
+    const konsoleSession = loadKonsoleSession();
     const createResp = await fetch('/api/runs', {
       method: 'POST',
       headers: {
@@ -711,6 +713,10 @@ export async function streamViaDaemon({
         // The daemon falls back to a User-Agent sniff when this header is
         // absent (e.g. third-party clients), so omitting it in tests is OK.
         'X-OD-Client': detectClientType(),
+        // Forwards the user's Konsole login token so the daemon can route
+        // this run's actual AI generation calls through Konsole instead of
+        // falling back to the agent's own default provider (e.g. OpenAI).
+        ...(konsoleSession?.token ? { 'X-Konsole-Token': konsoleSession.token } : {}),
       },
       body,
     });

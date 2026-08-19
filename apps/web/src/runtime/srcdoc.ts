@@ -600,13 +600,20 @@ function injectSnapshotBridge(doc: string): string {
   }
   function waitForImages(){
     var imgs = Array.prototype.slice.call(document.images || []);
-    return Promise.all(imgs.map(function(img){
+    var imagesReady = Promise.all(imgs.map(function(img){
       if (img.complete) return Promise.resolve();
       return new Promise(function(resolve){
         img.addEventListener('load', resolve, { once: true });
         img.addEventListener('error', resolve, { once: true });
       });
     }));
+    // Custom/web fonts that haven't finished loading can cause the
+    // foreignObject-based capture to silently paint a blank frame — wait
+    // for them alongside images so the renderer has real content to draw.
+    var fontsReady = (document.fonts && document.fonts.ready)
+      ? document.fonts.ready.catch(function(){})
+      : Promise.resolve();
+    return Promise.all([imagesReady, fontsReady]);
   }
   function scrollOffset(){
     var doc = document.documentElement;
@@ -708,8 +715,85 @@ function injectSnapshotBridge(doc: string): string {
     });
   }
   // Exposed so the export-capture bridge (same document) can reuse this renderer.
+  function loadHtml2Canvas(){
+    if (window.html2canvas) return Promise.resolve(window.html2canvas);
+    return new Promise(function(resolve, reject){
+      var script = document.createElement('script');
+      script.src = 'https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js';
+      script.onload = function(){
+        if (window.html2canvas) resolve(window.html2canvas);
+        else reject(new Error('html2canvas did not attach to window'));
+      };
+      script.onerror = function(){ reject(new Error('failed to load html2canvas')); };
+      document.head.appendChild(script);
+    });
+  }
+  // Fallback rasterizer for when the SVG-foreignObject path paints a blank
+  // frame (a known Chromium limitation with certain CSS/content — see the
+  // 'empty-render' check in captureSnapshot). html2canvas walks the DOM and
+  // draws each element manually instead of relying on foreignObject, so it
+  // is slower but far more reliable for content the primary path chokes on.
+  // Loaded lazily from a CDN only when actually needed, to avoid bloating
+  // every generated page with an unused ~200KB library.
+  function captureSnapshotViaHtml2Canvas(opts){
+    return loadHtml2Canvas().then(function(html2canvas){
+      var bgColor = snapshotBackgroundColor();
+      return html2canvas(document.body, {
+        backgroundColor: bgColor,
+        useCORS: true,
+        allowTaint: true,
+        scale: window.devicePixelRatio || 1,
+      }).then(function(canvas){
+        return { dataUrl: canvas.toDataURL('image/png'), w: canvas.width, h: canvas.height };
+      });
+    });
+  }
+  function pauseAnimationsForCapture(){
+    // Animated/transitioning content is inherently hard for a static
+    // snapshot to capture reliably — both the foreignObject renderer and
+    // html2canvas can produce blank, torn, or failed captures on a page
+    // that's actively mid-animation. Freeze everything at its current
+    // frame for the duration of the capture, then resume.
+    var style = document.createElement('style');
+    style.setAttribute('data-od-capture-freeze', '1');
+    style.textContent = '*, *::before, *::after { animation-play-state: paused !important; transition: none !important; }';
+    document.head.appendChild(style);
+    return function resume(){
+      var el = document.querySelector('[data-od-capture-freeze]');
+      if (el && el.parentNode) el.parentNode.removeChild(el);
+    };
+  }
   window.__odCaptureSnapshot = function(opts){
-    return waitForImages().then(function(){ return captureSnapshot(opts || {}); });
+    var resumeAnimations = pauseAnimationsForCapture();
+    // Images that fail to load silently (e.g. blocked cross-origin loads in
+    // a sandboxed iframe without allow-same-origin) can leave load/error
+    // listeners never firing, hanging this wait forever. Bound it so a
+    // stalled image can't block the whole capture pipeline indefinitely.
+    var imagesReadyWithTimeout = Promise.race([
+      waitForImages(),
+      new Promise(function(resolve){ setTimeout(resolve, 2500); }),
+    ]);
+    return imagesReadyWithTimeout.then(function(){
+      // Race the primary renderer against a short timeout — it can hang
+      // indefinitely (the <img> load/error events never fire) rather than
+      // cleanly rejecting, which would otherwise starve the html2canvas
+      // fallback of a chance to run before the outer message-passing
+      // timeout gives up entirely.
+      var primaryWithTimeout = new Promise(function(resolve, reject){
+        captureSnapshot(opts || {}).then(resolve, reject);
+        setTimeout(function(){ reject(new Error('primary-render-timeout')); }, 1200);
+      });
+      return primaryWithTimeout.catch(function(err){
+        console.log('[DEBUG capture] primary failed:', err && err.message, '- trying html2canvas fallback');
+       return captureSnapshotViaHtml2Canvas(opts || {}).catch(function(fallbackErr){
+          console.log('[DEBUG capture] fallback ALSO failed:', fallbackErr && fallbackErr.message);
+          throw fallbackErr;
+        });
+      });
+    }).then(
+      function(result){ resumeAnimations(); return result; },
+      function(err){ resumeAnimations(); throw err; }
+    );
   };
   window.addEventListener('message', function(ev){
     var data = ev && ev.data;
@@ -809,14 +893,32 @@ function injectPreviewContentSizeBridge(doc: string): string {
 // snapshot bridge) — fast and free of any external script load or network wait.
 function injectExportCaptureBridge(doc: string): string {
   const script = `<script data-od-export-capture-bridge>(function(){
-  function raf(){ return new Promise(function(r){ requestAnimationFrame(function(){ r(); }); }); }
-  function settle(){
+  function raf(){
+    // requestAnimationFrame is commonly throttled or never fires at all for
+    // hidden/off-screen iframes (this capture iframe is deliberately
+    // positioned off-screen) — a setTimeout fallback races it so a paused
+    // rAF can't hang the whole capture pipeline indefinitely.
+    return new Promise(function(r){
+      var done = false;
+      var finish = function(){ if (done) return; done = true; r(); };
+      requestAnimationFrame(finish);
+      setTimeout(finish, 200);
+    });
+  }
+ function settle(){
     var fonts = (document.fonts && document.fonts.ready) ? document.fonts.ready.catch(function(){}) : Promise.resolve();
     var imgs = Promise.all(Array.prototype.slice.call(document.images||[]).map(function(img){
       if (img.complete) return Promise.resolve();
       return new Promise(function(r){ img.addEventListener('load', r, {once:true}); img.addEventListener('error', r, {once:true}); });
     }));
-    return Promise.all([fonts, imgs]).then(raf).then(raf);
+    // Same silent-image-hang risk as the snapshot bridge's waitForImages —
+    // bound it so a stalled cross-origin image can't stall the entire
+    // per-slide export capture loop indefinitely.
+    var settled = Promise.race([
+      Promise.all([fonts, imgs]),
+      new Promise(function(resolve){ setTimeout(resolve, 2500); }),
+    ]);
+    return settled.then(raf).then(raf);
   }
   function deckState(){
     try { if (typeof window.__odDeckSlideState === 'function') return window.__odDeckSlideState(); } catch(_){}
@@ -867,22 +969,35 @@ function injectExportCaptureBridge(doc: string): string {
     var deck = !!req.deck;
     var single = !!req.single;
     var delay = req.delay || 350;
+    console.log('[DEBUG export-capture] run() start', { deck: deck, single: single });
     Promise.resolve().then(function(){
       var st = deckState();
+      console.log('[DEBUG export-capture] deckState', st);
       var total = (!single && deck && st.count > 1) ? st.count : 1;
+      console.log('[DEBUG export-capture] total slides', total);
       var notesAll = notes();
       function noteFor(i){ return Array.isArray(notesAll) ? (notesAll[i]||'') : (i===0 ? notesAll : ''); }
       var idx = 0;
       function step(){
-        if (idx >= total){ send({ type:'od:export-capture:done', id:id, total: total }); return; }
+        console.log('[DEBUG export-capture] step() idx=', idx, 'of total=', total);
+        if (idx >= total){ console.log('[DEBUG export-capture] DONE'); send({ type:'od:export-capture:done', id:id, total: total }); return; }
         var i = idx;
         var navP = (!single && deck && total > 1) ? navTo(i, delay) : Promise.resolve();
-        navP.then(settle).then(function(){
+        console.log('[DEBUG export-capture] awaiting navP for i=', i);
+        navP.then(function(){
+          console.log('[DEBUG export-capture] navP resolved, calling settle()');
+          return settle();
+        }).then(function(){
+          console.log('[DEBUG export-capture] settle() resolved, calling captureImage()');
           try {
             captureImage(deck).then(function(img){
+              console.log('[DEBUG export-capture] captureImage resolved, w=', img.w, 'h=', img.h);
               send({ type:'od:export-capture:slide', id:id, index:i, total:total, dataUrl: img.dataUrl, w: img.w, h: img.h, notes: noteFor(i) });
               idx++; setTimeout(step, 0);
-            }).catch(function(err){ send({ type:'od:export-capture:error', id:id, error: String(err && err.message || err) }); });
+            }).catch(function(err){
+              console.log('[DEBUG export-capture] captureImage REJECTED:', err && err.message);
+              send({ type:'od:export-capture:error', id:id, error: String(err && err.message || err) });
+            });
           } catch(err){ send({ type:'od:export-capture:error', id:id, error: String(err && err.message || err) }); }
         });
       }

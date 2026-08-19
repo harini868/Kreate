@@ -3,7 +3,7 @@ import type { ApiProtocol, AppConfig } from '../types';
 
 const API_PROTOCOL_LABELS: Record<ApiProtocol, string> = {
   anthropic: 'Anthropic API',
-  openai: 'OpenAI API',
+  openai: 'Konsole API',
   azure: 'Azure OpenAI',
   google: 'Google Gemini',
   ollama: 'Ollama Cloud API',
@@ -31,7 +31,7 @@ export function apiProtocolModelLabel(
   protocol: ApiProtocol | undefined,
   model: string,
 ): string {
-  const label = `${apiProtocolLabel(protocol)} via OpenCode`;
+  const label = `${apiProtocolLabel(protocol)} via Kreate`;
   const trimmed = model.trim();
   return trimmed ? `${label} · ${trimmed}` : label;
 }

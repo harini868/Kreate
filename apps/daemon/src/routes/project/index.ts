@@ -1,3 +1,5 @@
+﻿
+import { pgGetProject, pgSetTabs,pgDeleteProject,pgDeleteTemplate,pgUpdateProject  } from '../../pg-db.js';
 import { createHash } from 'node:crypto';
 import { rm } from 'node:fs/promises';
 import path from 'node:path';
@@ -898,40 +900,40 @@ function applyUrlPreviewBridgesToHtml(
 // ---------------------------------------------------------------------------
 // Teams-safe title sanitization for the URL-load preview path (issue #3918).
 //
-// When a user prints an HTML preview via Cmd+P → "Save as PDF", Chromium uses
+// When a user prints an HTML preview via Cmd+P â†’ "Save as PDF", Chromium uses
 // the iframe's document <title> as the default filename. The URL-load iframe
 // uses sandbox="allow-scripts allow-downloads" (no allow-same-origin), so the
 // host page cannot access contentDocument to rewrite the title after load.
 // Instead we rewrite it here, in the daemon response, before the browser
 // parses the document. The web srcDoc path has its own sanitizeTitleInDoc in
-// apps/web/src/runtime/srcdoc.ts — keep the two in sync when the logic changes.
+// apps/web/src/runtime/srcdoc.ts â€” keep the two in sync when the logic changes.
 // ---------------------------------------------------------------------------
 
 /** Named non-ASCII entities common in business/design document titles. */
 const DAEMON_NAMED_ENTITY_MAP: Record<string, string> = {
-  agrave: 'à', aacute: 'á', acirc: 'â', atilde: 'ã', auml: 'ä', aring: 'å',
-  aelig: 'æ', ccedil: 'ç',
-  egrave: 'è', eacute: 'é', ecirc: 'ê', euml: 'ë',
-  igrave: 'ì', iacute: 'í', icirc: 'î', iuml: 'ï',
-  eth: 'ð', ntilde: 'ñ',
-  ograve: 'ò', oacute: 'ó', ocirc: 'ô', otilde: 'õ', ouml: 'ö', oslash: 'ø',
-  ugrave: 'ù', uacute: 'ú', ucirc: 'û', uuml: 'ü',
-  yacute: 'ý', thorn: 'þ', yuml: 'ÿ',
-  Agrave: 'À', Aacute: 'Á', Acirc: 'Â', Atilde: 'Ã', Auml: 'Ä', Aring: 'Å',
-  AElig: 'Æ', Ccedil: 'Ç',
-  Egrave: 'È', Eacute: 'É', Ecirc: 'Ê', Euml: 'Ë',
-  Igrave: 'Ì', Iacute: 'Í', Icirc: 'Î', Iuml: 'Ï',
-  ETH: 'Ð', Ntilde: 'Ñ',
-  Ograve: 'Ò', Oacute: 'Ó', Ocirc: 'Ô', Otilde: 'Õ', Ouml: 'Ö', Oslash: 'Ø',
-  Ugrave: 'Ù', Uacute: 'Ú', Ucirc: 'Û', Uuml: 'Ü',
-  Yacute: 'Ý', THORN: 'Þ',
-  ndash: '–', mdash: '—', lsquo: '‘', rsquo: '’',
-  ldquo: '“', rdquo: '”', hellip: '…', trade: '™', reg: '®',
-  copy: '©', deg: '°', euro: '€', pound: '£', yen: '¥',
+  agrave: 'Ã ', aacute: 'Ã¡', acirc: 'Ã¢', atilde: 'Ã£', auml: 'Ã¤', aring: 'Ã¥',
+  aelig: 'Ã¦', ccedil: 'Ã§',
+  egrave: 'Ã¨', eacute: 'Ã©', ecirc: 'Ãª', euml: 'Ã«',
+  igrave: 'Ã¬', iacute: 'Ã­', icirc: 'Ã®', iuml: 'Ã¯',
+  eth: 'Ã°', ntilde: 'Ã±',
+  ograve: 'Ã²', oacute: 'Ã³', ocirc: 'Ã´', otilde: 'Ãµ', ouml: 'Ã¶', oslash: 'Ã¸',
+  ugrave: 'Ã¹', uacute: 'Ãº', ucirc: 'Ã»', uuml: 'Ã¼',
+  yacute: 'Ã½', thorn: 'Ã¾', yuml: 'Ã¿',
+  Agrave: 'Ã€', Aacute: 'Ã', Acirc: 'Ã‚', Atilde: 'Ãƒ', Auml: 'Ã„', Aring: 'Ã…',
+  AElig: 'Ã†', Ccedil: 'Ã‡',
+  Egrave: 'Ãˆ', Eacute: 'Ã‰', Ecirc: 'ÃŠ', Euml: 'Ã‹',
+  Igrave: 'ÃŒ', Iacute: 'Ã', Icirc: 'ÃŽ', Iuml: 'Ã',
+  ETH: 'Ã', Ntilde: 'Ã‘',
+  Ograve: 'Ã’', Oacute: 'Ã“', Ocirc: 'Ã”', Otilde: 'Ã•', Ouml: 'Ã–', Oslash: 'Ã˜',
+  Ugrave: 'Ã™', Uacute: 'Ãš', Ucirc: 'Ã›', Uuml: 'Ãœ',
+  Yacute: 'Ã', THORN: 'Ãž',
+  ndash: 'â€“', mdash: 'â€”', lsquo: 'â€˜', rsquo: 'â€™',
+  ldquo: 'â€œ', rdquo: 'â€', hellip: 'â€¦', trade: 'â„¢', reg: 'Â®',
+  copy: 'Â©', deg: 'Â°', euro: 'â‚¬', pound: 'Â£', yen: 'Â¥',
 };
 
 function daemonSafeFromCodePoint(cp: number): string {
-  if (cp < 0 || cp > 0x10ffff) return '�';
+  if (cp < 0 || cp > 0x10ffff) return 'ï¿½';
   return String.fromCodePoint(cp);
 }
 
@@ -953,7 +955,7 @@ function daemonSanitizePreviewTitle(text: string): string {
   let result = text.trim();
   // Remove every leading ~$ prefix. A single replace(/^~\$/, '') is not
   // enough when the prefix is doubled ("~$~$Doc"). Loop until stable, then
-  // re-trim in case a space followed the prefix ("~$ Invoice" → " Invoice").
+  // re-trim in case a space followed the prefix ("~$ Invoice" â†’ " Invoice").
   let prev: string;
   do {
     prev = result;
@@ -1171,7 +1173,7 @@ function buildDesignSystemCopyPendingPrompt(input: {
     '',
     'Autonomy requirement:',
     '- Do not ask setup or clarification questions during design-system generation.',
-    '- Do not emit `<question-form>`, "Quick brief — 30 seconds", direction cards, choice cards, or any UI that waits for user input.',
+    '- Do not emit `<question-form>`, "Quick brief â€” 30 seconds", direction cards, choice cards, or any UI that waits for user input.',
     '- The source project already contains the evidence. Choose sensible defaults where details are missing and begin generating the design-system artifacts immediately.',
     '',
     'Source project handoff:',
@@ -1423,12 +1425,13 @@ export function registerProjectRoutes(app: Express, ctx: RegisterProjectRoutesDe
         scanned += found.length;
         for (const entry of found) {
           const { manifest } = entry;
-          if (getProject(db, manifest.id)) {
+          if (await pgGetProject( manifest.id)) {
             existing.push(manifest.id);
             continue;
           }
           try {
-            const project = insertProject(db, {
+            const { pgInsertProject: pgInsertProject1, pgInsertConversation: pgInsertConversation1 } = await import('../../pg-db.js');
+            const project = await pgInsertProject1({
               id: manifest.id,
               name: manifest.name,
               skillId: manifest.skillId ?? null,
@@ -1444,7 +1447,7 @@ export function registerProjectRoutes(app: Express, ctx: RegisterProjectRoutesDe
               createdAt: manifest.createdAt,
               updatedAt: manifest.updatedAt,
             });
-            insertConversation(db, {
+            await pgInsertConversation1({
               id: randomId(),
               projectId: manifest.id,
               title: null,
@@ -1490,8 +1493,10 @@ export function registerProjectRoutes(app: Express, ctx: RegisterProjectRoutesDe
       const requestUserId = typeof req.headers['x-konsole-user-id'] === 'string'
         ? req.headers['x-konsole-user-id']
         : null;
-       const body = {
-        projects: listProjects(db)
+       const { pgListProjects } = await import('../../pg-db.js');
+      const allProjects = await pgListProjects();
+      const body = {
+        projects: allProjects
           .filter((project: any) => projectVisibleForLocations(project, locations))
           .filter((project: any) => !requestUserId || !project.userId || project.userId === requestUserId)
           .map((project: any) => ({
@@ -1517,7 +1522,7 @@ export function registerProjectRoutes(app: Express, ctx: RegisterProjectRoutesDe
     const normalized = normalizeProjectDisplayStatus(run.status);
     // A just-finished in-memory run overrides the DB-derived status for its
     // project (it is newer), so it must carry the same incomplete signal the
-    // persisted projection derives — otherwise the pill flashes "Completed" for
+    // persisted projection derives â€” otherwise the pill flashes "Completed" for
     // the ~30 min the run stays in memory before the DB-derived `incomplete`
     // takes over (#1247 / #1060). run.endedWithUnfinishedWork is set at finish().
     const value =
@@ -1529,11 +1534,11 @@ export function registerProjectRoutes(app: Express, ctx: RegisterProjectRoutesDe
     };
   }
 
-  // Brand-extraction projects are driven by a brand lifecycle (extracting →
-  // needs_input → ready / failed), not only by a chat run. When the run-derived
-  // status would be `not_started` — e.g. the programmatic-first finalize ran
+  // Brand-extraction projects are driven by a brand lifecycle (extracting â†’
+  // needs_input â†’ ready / failed), not only by a chat run. When the run-derived
+  // status would be `not_started` â€” e.g. the programmatic-first finalize ran
   // without a recorded chat run, or the daemon restarted and the in-memory run
-  // aged out — fall back to the brand's own status so Home / Designs never show
+  // aged out â€” fall back to the brand's own status so Home / Designs never show
   // a live brand extraction as "Not started". Run-derived status is kept
   // whenever it is meaningful (queued/running/succeeded/failed/awaiting_input).
   function brandAwareProjectStatus(project: any, status: { value: string; updatedAt?: number; runId?: string }) {
@@ -1571,7 +1576,7 @@ export function registerProjectRoutes(app: Express, ctx: RegisterProjectRoutesDe
       // RUNTIME_DATA_DIR reentry checks live. Block client-supplied
       // metadata.baseDir on this generic create endpoint so an attacker
       // can't smuggle e.g. /etc through here. Same rule for
-      // originalBaseDir / importedFrom='folder' — only the import path
+      // originalBaseDir / importedFrom='folder' â€” only the import path
       // owns those state fields.
       if (metadata && typeof metadata === 'object') {
         if ('baseDir' in metadata) {
@@ -1638,13 +1643,13 @@ export function registerProjectRoutes(app: Express, ctx: RegisterProjectRoutesDe
         if (!location || location.builtIn) {
           return sendApiError(res, 400, 'BAD_REQUEST', 'unknown project location');
         }
-        if (getProject(db, id)) {
+        if (await pgGetProject( id)) {
           return sendApiError(res, 400, 'BAD_REQUEST', 'project id already exists');
         }
         externalProjectDir = await createLocationProjectDir(location, id);
       }
       // Website Clone projects that already carry the target URL skip the
-      // turn-1 discovery brief: for this scenario the URL *is* the brief —
+      // turn-1 discovery brief: for this scenario the URL *is* the brief â€”
       // the user asked for a reproduction, not a requirements interview, and
       // an unanswered question form just stalls the run (the agent then
       // "answers" it with conservative defaults). An explicit client-provided
@@ -1709,23 +1714,26 @@ export function registerProjectRoutes(app: Express, ctx: RegisterProjectRoutesDe
             designSystemId: normalizedDesignSystemId,
           });
         }
-        project = insertProject(db, {
-          id,
-          name: name.trim(),
-          skillId: normalizedSkillId,
-          designSystemId: normalizedDesignSystemId,
-          pendingPrompt: pendingPrompt || null,
-          metadata: projectMetadata,
-          customInstructions:
-            typeof customInstructions === 'string'
-              ? customInstructions
+        {
+          const { pgInsertProject } = await import('../../pg-db.js');
+          project = await pgInsertProject({
+            id,
+            name: name.trim(),
+            skillId: normalizedSkillId,
+            designSystemId: normalizedDesignSystemId,
+            pendingPrompt: pendingPrompt || null,
+            metadata: projectMetadata,
+            customInstructions:
+              typeof customInstructions === 'string'
+                ? customInstructions
+                : null,
+            createdAt: now,
+            updatedAt: now,
+            userId: typeof req.headers['x-konsole-user-id'] === 'string'
+              ? req.headers['x-konsole-user-id']
               : null,
-          createdAt: now,
-          updatedAt: now,
-          userId: typeof req.headers['x-konsole-user-id'] === 'string'
-            ? req.headers['x-konsole-user-id']
-            : null,
-        });
+          });
+        }
       } catch (err) {
         if (externalProjectDir) {
           await rm(externalProjectDir, { recursive: true, force: true }).catch(() => {});
@@ -1737,7 +1745,8 @@ export function registerProjectRoutes(app: Express, ctx: RegisterProjectRoutesDe
       const initialSessionMode = normalizeChatSessionMode(
         req.body?.conversationMode ?? req.body?.sessionMode,
       );
-      insertConversation(db, {
+      const { pgInsertConversation: pgInsertConversation3 } = await import('../../pg-db.js');
+      await pgInsertConversation3({
         id: cid,
         projectId: id,
         title: null,
@@ -1761,7 +1770,7 @@ export function registerProjectRoutes(app: Express, ctx: RegisterProjectRoutesDe
       let resolvedSnapshot = null;
       if (resolveBody) {
         const registry = await loadPluginRegistryView();
-        const resolved = resolvePluginSnapshot({
+        const resolved = await resolvePluginSnapshot({
           db,
           body: resolveBody,
           projectId: id,
@@ -1816,7 +1825,7 @@ export function registerProjectRoutes(app: Express, ctx: RegisterProjectRoutesDe
                 projectMetadata,
               );
             } catch {
-              // Skip individual file failures — the template snapshot is
+              // Skip individual file failures â€” the template snapshot is
               // best-effort; the agent still has the embedded copy.
             }
           }
@@ -1824,7 +1833,7 @@ export function registerProjectRoutes(app: Express, ctx: RegisterProjectRoutesDe
       }
       /** @type {import('@open-design/contracts').CreateProjectResponse} */
       const body = {
-        project: resolvedSnapshot?.ok ? getProject(db, id) ?? project : project,
+        project: resolvedSnapshot?.ok ? await pgGetProject( id) ?? project : project,
         conversationId: cid,
         ...(resolvedSnapshot?.ok
           ? { appliedPluginSnapshotId: resolvedSnapshot.snapshotId }
@@ -1837,7 +1846,7 @@ export function registerProjectRoutes(app: Express, ctx: RegisterProjectRoutesDe
   });
 
   app.post('/api/projects/:id/duplicate', async (req, res) => {
-    const sourceProject = getProject(db, req.params.id);
+    const sourceProject = await pgGetProject( req.params.id);
     try {
       const locations = await configuredProjectLocations();
       if (!sourceProject || !projectVisibleForLocations(sourceProject, locations)) {
@@ -1885,7 +1894,8 @@ export function registerProjectRoutes(app: Express, ctx: RegisterProjectRoutesDe
         }
 
         const now = Date.now();
-        const project = insertProject(db, {
+        const { pgInsertProject: pgInsertProject2, pgInsertConversation: pgInsertConversation2 } = await import('../../pg-db.js');
+        const project = await pgInsertProject2({
           id: targetProjectId,
           name: targetName,
           skillId: sourceProject.skillId ?? null,
@@ -1898,7 +1908,7 @@ export function registerProjectRoutes(app: Express, ctx: RegisterProjectRoutesDe
         });
         insertedProject = true;
         const conversationId = randomId();
-        insertConversation(db, {
+        await pgInsertConversation2({
           id: conversationId,
           projectId: targetProjectId,
           title: null,
@@ -1908,7 +1918,7 @@ export function registerProjectRoutes(app: Express, ctx: RegisterProjectRoutesDe
         });
         try {
           const tabs = listTabs(db, sourceProject.id);
-          setTabs(db, targetProjectId, tabs);
+          await pgSetTabs( targetProjectId, tabs);
         } catch {
           // Open-tabs state is convenience metadata; file duplication succeeds
           // without it.
@@ -1931,7 +1941,7 @@ export function registerProjectRoutes(app: Express, ctx: RegisterProjectRoutesDe
   });
 
   app.post('/api/projects/:id/design-system-copy', async (req, res) => {
-    const sourceProject = getProject(db, req.params.id);
+    const sourceProject = await pgGetProject( req.params.id);
     try {
       const locations = await configuredProjectLocations();
       if (!sourceProject || !projectVisibleForLocations(sourceProject, locations)) {
@@ -2012,7 +2022,8 @@ export function registerProjectRoutes(app: Express, ctx: RegisterProjectRoutesDe
           copiedFiles,
         });
         const now = Date.now();
-        const project = insertProject(db, {
+       const { pgInsertProject: pgInsertProject3, pgInsertConversation: pgInsertConversation4 } = await import('../../pg-db.js');
+        const project = await pgInsertProject3({
           id: targetProjectId,
           name: targetName,
           skillId: null,
@@ -2025,7 +2036,7 @@ export function registerProjectRoutes(app: Express, ctx: RegisterProjectRoutesDe
         });
         insertedProject = true;
         const conversationId = randomId();
-        insertConversation(db, {
+        await pgInsertConversation4({
           id: conversationId,
           projectId: targetProjectId,
           title: null,
@@ -2074,7 +2085,7 @@ export function registerProjectRoutes(app: Express, ctx: RegisterProjectRoutesDe
   });
 
    app.get('/api/projects/:id', async (req, res) => {
-    const project = getProject(db, req.params.id);
+    const project = await pgGetProject( req.params.id);
     const locations = await configuredProjectLocations();
     if (!project || !projectVisibleForLocations(project, locations))
       return sendApiError(res, 404, 'PROJECT_NOT_FOUND', 'not found');
@@ -2105,18 +2116,18 @@ export function registerProjectRoutes(app: Express, ctx: RegisterProjectRoutesDe
       // baseDir / folder-import state is privileged: it's set only by the
       // import endpoint and otherwise immutable. Two failure modes to
       // guard against here:
-      //   1. Explicit attempt to change baseDir → reject with 400.
+      //   1. Explicit attempt to change baseDir â†’ reject with 400.
       //   2. A regular metadata patch that *omits* baseDir (e.g. a UI
       //      that only edits linkedDirs sends `{ metadata: { kind, linkedDirs } }`).
       //      updateProject() replaces metadata wholesale, so without
       //      preservation the existing baseDir gets wiped and the project
-      //      detaches from the user's folder — subsequent reads/writes
+      //      detaches from the user's folder â€” subsequent reads/writes
       //      silently fall back to .od/projects/<id>.
       // For case 2 we re-stamp the immutable fields from the existing
       // project record onto the incoming patch so the user can keep
       // patching other metadata without ever losing their import root.
       if (patch.metadata === null) {
-        const existing = getProject(db, req.params.id);
+        const existing = await pgGetProject( req.params.id);
         if (existing?.metadata?.baseDir) {
           return sendApiError(
             res,
@@ -2127,7 +2138,7 @@ export function registerProjectRoutes(app: Express, ctx: RegisterProjectRoutesDe
         }
       }
       if (patch.metadata && typeof patch.metadata === 'object') {
-        const existing = getProject(db, req.params.id);
+        const existing = await pgGetProject( req.params.id);
         const existingMeta = existing?.metadata;
         if ('fromTrustedPicker' in patch.metadata
             && patch.metadata.fromTrustedPicker !== existingMeta?.fromTrustedPicker) {
@@ -2190,7 +2201,7 @@ export function registerProjectRoutes(app: Express, ctx: RegisterProjectRoutesDe
               : {}),
           };
         } else if ('baseDir' in patch.metadata) {
-          // Non-imported project trying to acquire a baseDir → reject (only
+          // Non-imported project trying to acquire a baseDir â†’ reject (only
           // /api/import/folder can set it).
           return sendApiError(
             res, 400, 'BAD_REQUEST',
@@ -2204,7 +2215,7 @@ export function registerProjectRoutes(app: Express, ctx: RegisterProjectRoutesDe
         }
       }
       if (patch.metadata?.linkedDirs) {
-        const existing = getProject(db, req.params.id);
+        const existing = await pgGetProject( req.params.id);
         const validated = validateLinkedDirs(patch.metadata.linkedDirs);
         if (validated.error) {
           return sendApiError(res, 400, 'INVALID_LINKED_DIR', validated.error);
@@ -2247,7 +2258,7 @@ export function registerProjectRoutes(app: Express, ctx: RegisterProjectRoutesDe
         // registry on every open, so a rename applied only to the project
         // row silently reverts. Write the rename through to the design
         // system so both records agree.
-        const existing = getProject(db, req.params.id);
+        const existing = await pgGetProject( req.params.id);
         if (existing) {
           // Decide from the post-patch shape (updateProject merges the
           // patch shallowly over the row), so a PATCH that also rebinds
@@ -2266,7 +2277,7 @@ export function registerProjectRoutes(app: Express, ctx: RegisterProjectRoutesDe
           }
         }
       }
-      const project = updateProject(db, req.params.id, patch);
+      const project = await pgUpdateProject(req.params.id, patch);
       if (!project)
         return sendApiError(res, 404, 'PROJECT_NOT_FOUND', 'not found');
       /** @type {import('@open-design/contracts').ProjectResponse} */
@@ -2280,10 +2291,10 @@ export function registerProjectRoutes(app: Express, ctx: RegisterProjectRoutesDe
   app.delete('/api/projects/:id', async (req, res) => {
     try {
       // Stop any live agent run in this project before its row and directory
-      // are removed, otherwise the CLI subprocess is orphaned — it keeps
+      // are removed, otherwise the CLI subprocess is orphaned â€” it keeps
       // billing and writes into a directory that no longer exists (#5468).
       await cancelRunsOwnedBy(design.runs, { projectId: req.params.id });
-      dbDeleteProject(db, req.params.id);
+      await pgDeleteProject(req.params.id);
       await removeProjectDir(PROJECTS_DIR, req.params.id).catch(() => {});
       /** @type {import('@open-design/contracts').OkResponse} */
       const body = { ok: true };
@@ -2300,8 +2311,8 @@ export function registerProjectRoutes(app: Express, ctx: RegisterProjectRoutesDe
   // Subscribers come and go as users open/close project tabs; the underlying
   // chokidar watcher is refcounted in project-watchers.ts so we never hold
   // descriptors for projects no UI is looking at.
-  app.get('/api/projects/:id/events', (req, res) => {
-    if (!getProject(db, req.params.id)) {
+  app.get('/api/projects/:id/events', async (req, res) => {
+    if (!await pgGetProject( req.params.id)) {
       return sendApiError(res, 404, 'PROJECT_NOT_FOUND', 'not found');
     }
     let sub: any;
@@ -2316,7 +2327,7 @@ export function registerProjectRoutes(app: Express, ctx: RegisterProjectRoutesDe
         activeProjectEventSinks.set(req.params.id, sinks);
       }
       sinks.add(projectEventSink);
-      const watchProject = getProject(db, req.params.id);
+      const watchProject = await pgGetProject( req.params.id);
       sub = subscribeFileEvents(PROJECTS_DIR, req.params.id, (evt: any) => {
         sse.send('file-changed', evt);
       }, { metadata: watchProject?.metadata });
@@ -2343,15 +2354,15 @@ export function registerProjectRoutes(app: Express, ctx: RegisterProjectRoutesDe
 
   // ---- Tabs -----------------------------------------------------------------
 
-  app.get('/api/projects/:id/tabs', (req, res) => {
-    if (!getProject(db, req.params.id)) {
+  app.get('/api/projects/:id/tabs', async (req, res) => {
+    if (!await pgGetProject( req.params.id)) {
       return res.status(404).json({ error: 'project not found' });
     }
     res.json(listTabs(db, req.params.id));
   });
 
-  app.put('/api/projects/:id/tabs', (req, res) => {
-    if (!getProject(db, req.params.id)) {
+  app.put('/api/projects/:id/tabs', async (req, res) => {
+    if (!await pgGetProject( req.params.id)) {
       return res.status(404).json({ error: 'project not found' });
     }
     const { tabs = [], active = null, browserTabs = [] } = req.body || {};
@@ -2361,8 +2372,7 @@ export function registerProjectRoutes(app: Express, ctx: RegisterProjectRoutesDe
     if (!Array.isArray(browserTabs)) {
       return res.status(400).json({ error: 'browserTabs must be an array' });
     }
-    const result = setTabs(
-      db,
+    const result = await pgSetTabs(
       req.params.id,
       {
         tabs,
@@ -2402,12 +2412,12 @@ export function registerProjectRoutes(app: Express, ctx: RegisterProjectRoutesDe
       if (typeof sourceProjectId !== 'string') {
         return res.status(400).json({ error: 'sourceProjectId required' });
       }
-      const sourceProject = getProject(db, sourceProjectId);
+      const sourceProject = await pgGetProject( sourceProjectId);
       if (!sourceProject) {
         return res.status(404).json({ error: 'source project not found' });
       }
       // Snapshot every HTML / sketch / text file in the source project.
-      // We deliberately skip binary uploads — templates are about the
+      // We deliberately skip binary uploads â€” templates are about the
       // generated design, not the user's reference imagery.
       const files = await listFiles(PROJECTS_DIR, sourceProjectId, {
         metadata: sourceProject.metadata,
@@ -2454,8 +2464,8 @@ export function registerProjectRoutes(app: Express, ctx: RegisterProjectRoutesDe
     }
   });
 
-  app.delete('/api/templates/:id', (req, res) => {
-    deleteTemplate(db, req.params.id);
+  app.delete('/api/templates/:id', async (req, res) => {
+    await pgDeleteTemplate(req.params.id);
     res.json({ ok: true });
   });
 
@@ -2505,7 +2515,7 @@ export function registerProjectArtifactRoutes(app: Express, ctx: RegisterProject
     }
   });
 
-  // Standalone lint endpoint — POST raw HTML, get findings back.
+  // Standalone lint endpoint â€” POST raw HTML, get findings back.
   // The chat layer uses this to lint streamed-in artifacts without writing
   // them to disk first, so a P0 issue can be surfaced before save.
   app.post('/api/artifacts/lint', (req, res) => {
@@ -2563,18 +2573,18 @@ export function registerProjectFileRoutes(app: Express, ctx: RegisterProjectFile
     res.setHeader('Content-Security-Policy', projectPreviewCsp);
   }
 
-  // "Powered preview" headers — the opposite trade-off from setProjectPreviewHeaders.
+  // "Powered preview" headers â€” the opposite trade-off from setProjectPreviewHeaders.
   // Real WebGL / Web Worker / WASM sites (Gaussian-splat viewers, physics demos,
   // ffmpeg.wasm, threaded renderers) need capabilities the opaque-origin preview
-  // sandbox blocks: same-origin Workers, real Web Storage, and — for threaded
-  // WASM — SharedArrayBuffer, which requires the document to be crossOriginIsolated.
+  // sandbox blocks: same-origin Workers, real Web Storage, and â€” for threaded
+  // WASM â€” SharedArrayBuffer, which requires the document to be crossOriginIsolated.
   //
   // `Document-Isolation-Policy: isolate-and-credentialless` grants the SERVED
   // document its own cross-origin-isolated agent cluster WITHOUT requiring the
   // embedding app to opt the whole page into COOP/COEP. That is the key that
   // unlocks SharedArrayBuffer for just this iframe. The `credentialless` variant
   // (vs `require-corp`) still lets artifacts pull no-cors cross-origin
-  // subresources (CDN fonts/images) — those loads just drop credentials — so
+  // subresources (CDN fonts/images) â€” those loads just drop credentials â€” so
   // enabling isolation does not blank out otherwise-working artifacts.
   //
   // The web host renders the powered iframe with `allow-same-origin` at the
@@ -2743,7 +2753,7 @@ export function registerProjectFileRoutes(app: Express, ctx: RegisterProjectFile
 
   // Lets a browser (or the desktop export window, which shares the same Chromium
   // session/cache as the web UI) reuse already-downloaded fonts/CSS/images
-  // across loads instead of re-fetching them every time — covers, live preview,
+  // across loads instead of re-fetching them every time â€” covers, live preview,
   // and screenshot export all hit /raw/. The ETag/Last-Modified are derived from
   // the file's size+mtime, so any agent rewrite changes them and busts the cache
   // immediately; `no-cache` means "always revalidate" (never serve stale without
@@ -2758,8 +2768,8 @@ export function registerProjectFileRoutes(app: Express, ctx: RegisterProjectFile
   }
 
   function rawRequestIsFresh(req: any, etag: string, mtimeMs: number): boolean {
-    // If-None-Match is authoritative when present (RFC 9110 §13.1.3): freshness
-    // is decided solely by whether the ETag matches — do NOT fall through to
+    // If-None-Match is authoritative when present (RFC 9110 Â§13.1.3): freshness
+    // is decided solely by whether the ETag matches â€” do NOT fall through to
     // If-Modified-Since. Otherwise a same-second rewrite (ETag changes
     // immediately, but Last-Modified is identical at HTTP-date second
     // granularity) would 304 stale-but-changed bytes when a client sends both a
@@ -2777,24 +2787,24 @@ export function registerProjectFileRoutes(app: Express, ctx: RegisterProjectFile
     return false;
   }
 
-  // RFC 9110 §13.1.5: a Range request with If-Range may only be served as 206
+  // RFC 9110 Â§13.1.5: a Range request with If-Range may only be served as 206
   // when the If-Range validator still matches the current representation; if it
   // doesn't (the file changed), the range must be ignored and the full current
   // file returned, so a resumed download can't splice stale + fresh bytes.
   //
-  // §13.1.5 also requires the entity-tag form to use a STRONG validator. Our
-  // ETag is weak (`W/"size-mtime"` — size+mtime is not byte-exact), so an
+  // Â§13.1.5 also requires the entity-tag form to use a STRONG validator. Our
+  // ETag is weak (`W/"size-mtime"` â€” size+mtime is not byte-exact), so an
   // entity-tag If-Range can never authorize partial content: a same-size rewrite
   // or mtime-granularity collision could otherwise splice stale + fresh bytes
   // under a matching weak tag. We therefore reject ALL entity-tag If-Range values
-  // (weak ones explicitly; a strong `"…"` never equals our weak ETag anyway) and
+  // (weak ones explicitly; a strong `"â€¦"` never equals our weak ETag anyway) and
   // honor only the date form.
   function ifRangeAllowsPartial(req: any, _etag: string, mtimeMs: number): boolean {
     const ifRange = req.headers['if-range'];
-    if (typeof ifRange !== 'string' || ifRange.length === 0) return true; // no If-Range → honor Range
+    if (typeof ifRange !== 'string' || ifRange.length === 0) return true; // no If-Range â†’ honor Range
     const value = ifRange.trim();
-    // Any entity-tag (weak `W/"…"` or strong `"…"`) → not a strong match against
-    // our weak validator → fall back to the full 200.
+    // Any entity-tag (weak `W/"â€¦"` or strong `"â€¦"`) â†’ not a strong match against
+    // our weak validator â†’ fall back to the full 200.
     if (value.startsWith('"') || value.startsWith('W/')) return false;
     // Date form: honor the range only if the file has NOT changed since (its
     // current Last-Modified is at/before the If-Range date).
@@ -2875,10 +2885,10 @@ export function registerProjectFileRoutes(app: Express, ctx: RegisterProjectFile
     const isStreamed = meta.mime.startsWith('video/') || meta.mime.startsWith('audio/');
     const shouldStreamBody = isStreamed || !transformFile;
     // A transform (the Vite dev-entry -> dist/index.html substitution, or preview
-    // bridge injection) can replace the response bytes — but only for HTML. For
+    // bridge injection) can replace the response bytes â€” but only for HTML. For
     // HTML the source file's mtime/size is NOT a valid validator, so its ETag is
     // computed from the actual sent bytes after the transform. Everything else
-    // (assets, fonts, images, streamed media — where the transform is a no-op)
+    // (assets, fonts, images, streamed media â€” where the transform is a no-op)
     // keeps the fast mtime ETag with an early 304.
     const willSubstitute =
       !isStreamed && !!transformFile && /^text\/html(?:;|$)/i.test(meta.mime);
@@ -2900,7 +2910,7 @@ export function registerProjectFileRoutes(app: Express, ctx: RegisterProjectFile
         return res.status(200).end();
       }
 
-      // Honor Range only when If-Range still matches the current file — otherwise
+      // Honor Range only when If-Range still matches the current file â€” otherwise
       // a resumed download after a rewrite would splice stale + fresh bytes.
       const range =
         currentEtag === null || ifRangeAllowsPartial(req, currentEtag, meta.mtime)
@@ -3019,7 +3029,7 @@ export function registerProjectFileRoutes(app: Express, ctx: RegisterProjectFile
   app.get('/api/projects/:id/files', async (req, res) => {
     try {
       const since = Number(req.query?.since);
-      const project = getProject(db, req.params.id);
+      const project = await pgGetProject( req.params.id);
       const files = await listFiles(PROJECTS_DIR, req.params.id, {
         since: Number.isFinite(since) ? since : undefined,
         metadata: project?.metadata,
@@ -3041,7 +3051,7 @@ export function registerProjectFileRoutes(app: Express, ctx: RegisterProjectFile
       }
       const pattern = req.query.pattern ? String(req.query.pattern) : null;
       const max = Math.min(Number(req.query.max) || 200, 1000);
-      const searchProject = getProject(db, req.params.id);
+      const searchProject = await pgGetProject( req.params.id);
       const matches = await searchProjectFiles(PROJECTS_DIR, req.params.id, query, {
         pattern,
         max,
@@ -3055,7 +3065,7 @@ export function registerProjectFileRoutes(app: Express, ctx: RegisterProjectFile
 
   app.get('/api/projects/:id/folders', async (req, res) => {
     try {
-      const project = getProject(db, req.params.id);
+      const project = await pgGetProject( req.params.id);
       if (!project) {
         return sendApiError(res, 404, 'PROJECT_NOT_FOUND', 'project not found');
       }
@@ -3076,7 +3086,7 @@ export function registerProjectFileRoutes(app: Express, ctx: RegisterProjectFile
       if (typeof name !== 'string' || !name.trim()) {
         return sendApiError(res, 400, 'BAD_REQUEST', 'name required');
       }
-      const project = getProject(db, req.params.id);
+      const project = await pgGetProject( req.params.id);
       if (!project) {
         return sendApiError(res, 404, 'PROJECT_NOT_FOUND', 'project not found');
       }
@@ -3100,7 +3110,7 @@ export function registerProjectFileRoutes(app: Express, ctx: RegisterProjectFile
       if (typeof folderPath !== 'string' || !folderPath.trim()) {
         return sendApiError(res, 400, 'BAD_REQUEST', 'path required');
       }
-      const project = getProject(db, req.params.id);
+      const project = await pgGetProject( req.params.id);
       if (!project) {
         return sendApiError(res, 404, 'PROJECT_NOT_FOUND', 'project not found');
       }
@@ -3120,7 +3130,7 @@ export function registerProjectFileRoutes(app: Express, ctx: RegisterProjectFile
 
   app.get('/api/projects/:id/design-system-package-audit', async (req, res) => {
     try {
-      const project = getProject(db, req.params.id);
+      const project = await pgGetProject( req.params.id);
       if (!project) {
         sendApiError(res, 404, 'PROJECT_NOT_FOUND', 'project not found');
         return;
@@ -3136,7 +3146,7 @@ export function registerProjectFileRoutes(app: Express, ctx: RegisterProjectFile
 
   app.get('/api/projects/:id/preview-url', async (req, res) => {
     try {
-      const project = getProject(db, req.params.id);
+      const project = await pgGetProject( req.params.id);
       if (!project) {
         sendApiError(res, 404, 'PROJECT_NOT_FOUND', 'project not found');
         return;
@@ -3182,7 +3192,7 @@ export function registerProjectFileRoutes(app: Express, ctx: RegisterProjectFile
         1024,
         Math.min(Number.isFinite(requestedLimit) ? Math.floor(requestedLimit) : 96 * 1024, 512 * 1024),
       );
-      const project = getProject(db, projectId);
+      const project = await pgGetProject( projectId);
       const meta = await resolveProjectFilePath(
         PROJECTS_DIR,
         projectId,
@@ -3232,7 +3242,7 @@ export function registerProjectFileRoutes(app: Express, ctx: RegisterProjectFile
         sendApiError(res, 400, 'BAD_REQUEST', 'invalid preview scope');
         return;
       }
-      const project = getProject(db, projectId);
+      const project = await pgGetProject( projectId);
       if (!project) {
         sendApiError(res, 404, 'PROJECT_NOT_FOUND', 'project not found');
         return;
@@ -3290,9 +3300,9 @@ export function registerProjectFileRoutes(app: Express, ctx: RegisterProjectFile
       const projectId = String(params[0] ?? '');
       const relPath = String(params[1] ?? '');
       if (rejectInternalVersionPath(res, relPath)) return;
-      const project = getProject(db, projectId);
+      const project = await pgGetProject( projectId);
       // PreviewModal loads artifact HTML via srcdoc, giving the iframe Origin: "null".
-      // data: URIs, file://, and some sandboxed iframes also send null — all are
+      // data: URIs, file://, and some sandboxed iframes also send null â€” all are
       // local-only callers, so this is safe. Real cross-origin sites send a real
       // origin and remain blocked by the browser's same-origin policy.
       if (req.headers.origin === 'null') {
@@ -3357,7 +3367,7 @@ export function registerProjectFileRoutes(app: Express, ctx: RegisterProjectFile
       const projectId = String(params[0] ?? '');
       const relPath = String(params[1] ?? '');
       if (rejectInternalVersionPath(res, relPath)) return;
-      const project = getProject(db, projectId);
+      const project = await pgGetProject( projectId);
       const meta = await resolveProjectFilePath(
         PROJECTS_DIR,
         projectId,
@@ -3402,7 +3412,7 @@ export function registerProjectFileRoutes(app: Express, ctx: RegisterProjectFile
       const projectId = String(params[0] ?? '');
       const rawSplat = String(params[1] ?? '');
       if (rejectInternalVersionPath(res, rawSplat)) return;
-      const project = getProject(db, projectId);
+      const project = await pgGetProject( projectId);
       await deleteProjectFile(PROJECTS_DIR, projectId, rawSplat, project?.metadata);
       await markProjectFileVersionStoreDeleted(PROJECTS_DIR, projectId, rawSplat, project?.metadata);
       /** @type {import('@open-design/contracts').DeleteProjectFileResponse} */
@@ -3421,7 +3431,7 @@ export function registerProjectFileRoutes(app: Express, ctx: RegisterProjectFile
 
   app.get('/api/projects/:id/files/:name/preview', async (req, res) => {
     try {
-      const project = getProject(db, req.params.id);
+      const project = await pgGetProject( req.params.id);
       const file = await readProjectFile(
         PROJECTS_DIR,
         req.params.id,
@@ -3452,7 +3462,7 @@ export function registerProjectFileRoutes(app: Express, ctx: RegisterProjectFile
       const projectId = String(params[0] ?? '');
       const fileName = String(params[1] ?? '');
       if (rejectInternalVersionPath(res, fileName)) return;
-      const project = getProject(db, projectId);
+      const project = await pgGetProject( projectId);
       if (!project) {
         return sendApiError(res, 404, 'PROJECT_NOT_FOUND', 'project not found');
       }
@@ -3512,7 +3522,7 @@ export function registerProjectFileRoutes(app: Express, ctx: RegisterProjectFile
       const projectId = String(params[0] ?? '');
       const fileName = String(params[1] ?? '');
       if (rejectInternalVersionPath(res, fileName)) return;
-      const project = getProject(db, projectId);
+      const project = await pgGetProject( projectId);
       if (!project) {
         return sendApiError(res, 404, 'PROJECT_NOT_FOUND', 'project not found');
       }
@@ -3576,7 +3586,7 @@ export function registerProjectFileRoutes(app: Express, ctx: RegisterProjectFile
       const fileName = String(params[1] ?? '');
       const versionId = String(params[2] ?? '');
       if (rejectInternalVersionPath(res, fileName)) return;
-      const project = getProject(db, projectId);
+      const project = await pgGetProject( projectId);
       if (!project) {
         return sendApiError(res, 404, 'PROJECT_NOT_FOUND', 'project not found');
       }
@@ -3643,7 +3653,7 @@ export function registerProjectFileRoutes(app: Express, ctx: RegisterProjectFile
       const fileName = String(params[1] ?? '');
       const versionId = String(params[2] ?? '');
       if (rejectInternalVersionPath(res, fileName)) return;
-      const project = getProject(db, projectId);
+      const project = await pgGetProject( projectId);
       if (!project) {
         return sendApiError(res, 404, 'PROJECT_NOT_FOUND', 'project not found');
       }
@@ -3675,7 +3685,7 @@ export function registerProjectFileRoutes(app: Express, ctx: RegisterProjectFile
       const projectId = String(params[0] ?? '');
       const fileSplat = String(params[1] ?? '');
       if (rejectInternalVersionPath(res, fileSplat)) return;
-      const project = getProject(db, projectId);
+      const project = await pgGetProject( projectId);
       const file = await readProjectFile(
         PROJECTS_DIR,
         projectId,
@@ -3707,7 +3717,7 @@ export function registerProjectFileRoutes(app: Express, ctx: RegisterProjectFile
     },
     async (req, res) => {
       try {
-        const uploadProject = getProject(db, req.params.id);
+        const uploadProject = await pgGetProject( req.params.id);
         await ensureProject(PROJECTS_DIR, req.params.id, uploadProject?.metadata);
         if (req.file) {
           try {
@@ -3916,7 +3926,7 @@ export function registerProjectFileRoutes(app: Express, ctx: RegisterProjectFile
         return sendApiError(res, 400, 'BAD_REQUEST', 'from and to required');
       }
       if (rejectInternalVersionPath(res, from) || rejectInternalVersionPath(res, to)) return;
-      const project = getProject(db, req.params.id);
+      const project = await pgGetProject( req.params.id);
       const result = await renameProjectFile(
         PROJECTS_DIR,
         req.params.id,
@@ -3949,7 +3959,7 @@ export function registerProjectFileRoutes(app: Express, ctx: RegisterProjectFile
   app.delete('/api/projects/:id/files/:name', async (req, res) => {
     try {
       if (rejectInternalVersionPath(res, req.params.name)) return;
-      const delProject = getProject(db, req.params.id);
+      const delProject = await pgGetProject( req.params.id);
       await deleteProjectFile(PROJECTS_DIR, req.params.id, req.params.name, delProject?.metadata);
       await markProjectFileVersionStoreDeleted(PROJECTS_DIR, req.params.id, req.params.name, delProject?.metadata);
       /** @type {import('@open-design/contracts').DeleteProjectFileResponse} */
@@ -3989,7 +3999,7 @@ export function registerProjectUploadRoutes(app: Express, ctx: RegisterProjectUp
         // stashed by the multer destination resolver. Prepend it so callers
         // get the file's true project-relative path, not just its basename.
         const relDir = typeof (req as any)._uploadRelDir === 'string' ? (req as any)._uploadRelDir : '';
-        const project = getProject(db, req.params.id);
+        const project = await pgGetProject( req.params.id);
         const out = [];
         for (const f of incoming) {
           try {

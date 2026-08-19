@@ -1,4 +1,4 @@
-import type { Project } from '../types';
+﻿import type { Project } from '../types';
 // Lovart-style left navigation rail for the entry view.
 //
 // Renders a narrow icon-only column. The first slot is the brand logo,
@@ -33,7 +33,7 @@ interface Props {
   newProjectDisabled?: boolean;
   /** When false the rail is collapsed (hidden off-canvas) on the entry view. */
   open: boolean;
-  /** Collapse the rail — called after a destination is chosen or the user dismisses it. */
+  /** Collapse the rail â€” called after a destination is chosen or the user dismisses it. */
   onClose: () => void;
   projects?: Project[];
   onOpenProject?: (id: string) => void;
@@ -128,7 +128,7 @@ export function EntryNavRail({
 
   // While collapsed the rail is visually hidden but its logo + nav buttons
   // stay mounted. Mark the whole rail `inert` so those controls leave the
-  // keyboard tab order and pointer flow entirely — otherwise a fresh Tab on
+  // keyboard tab order and pointer flow entirely â€” otherwise a fresh Tab on
   // the home screen would land on invisible rail controls before the visible
   // toggle/hero. `inert` is set imperatively to stay compatible across React
   // versions whose JSX types don't yet declare the attribute.
@@ -159,13 +159,19 @@ export function EntryNavRail({
             aria-label={brandLabel}
             data-testid="entry-nav-logo"
             style={{
-              backgroundImage: "url('/logo.png')",
-              backgroundSize: '22px 22px',
-              backgroundRepeat: 'no-repeat',
-              backgroundPosition: 'center',
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'center',
+              fontSize: 14,
+              fontWeight: 700,
+              letterSpacing: 0.2,
+              whiteSpace: 'nowrap',
+              flex: '0 0 auto',
+              width: 'auto',
+              minWidth: 'fit-content',
             }}
           >
-
+            {brandLabel}
           </button>
           <button
             type="button"
@@ -306,9 +312,7 @@ export function EntryNavRail({
                         className="danger"
                         onClick={() => {
                           setOpenMenuId(null);
-                          if (window.confirm(`Delete "${project.name}"? This cannot be undone.`)) {
-                            void onDeleteProject?.(project.id);
-                          }
+                          void onDeleteProject?.(project.id);
                         }}
                       >
                         Delete
@@ -365,9 +369,7 @@ export function EntryNavRail({
                         className="danger"
                         onClick={() => {
                           setOpenMenuId(null);
-                          if (window.confirm(`Delete "${project.name}"? This cannot be undone.`)) {
-                            void onDeleteProject?.(project.id);
-                          }
+                          void onDeleteProject?.(project.id);
                         }}
                       >
                         Delete
